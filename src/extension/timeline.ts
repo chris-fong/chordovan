@@ -23,6 +23,8 @@ export class Timeline {
   get size(): number { return this.#events.length; }
   get key(): KeyReading | null { return this.#key && transposeKey(this.#key, this.#transpose); }
   set key(k: KeyReading | null) { if (JSON.stringify(k) !== JSON.stringify(this.#key)) { this.#key = k; this.#views = null; } }
+  /** Takes the latest reading of the key. Doubt about it does not take away what was known. */
+  hearKey(k: KeyReading | null): void { if (k && !(k.key === null && k.signature === this.#key?.signature)) this.key = k; }
   set transpose(n: number) { this.#transpose = n; this.#views = null; }
 
   /** Forgets everything; from now on only news of this stretch of audio counts. */

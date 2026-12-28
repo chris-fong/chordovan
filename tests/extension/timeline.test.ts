@@ -46,3 +46,9 @@ test('spelled for the key, and moved with it', () => {
   t.transpose = 12; expect(names(t, 1)).toEqual([null, 'Bb', 'F/A', null]);
 });
 test('hours of chords keep a bounded history', () => { const t = new Timeline(); t.reset(1); for (let i = 0; i < 5000; i++) t.add(1, [e(i, l(i % 12))]); expect(t.at(4999).previous!.name).toBeTruthy(); expect(t.size).toBeLessThan(500); });
+test('a key once known stays until another is found', () => {
+  const t = new Timeline(), a = { signature: 3, key: { tonic: 9, mode: 'major' as const } }; t.reset(1);
+  t.hearKey(null); expect(t.key).toBeNull(); t.hearKey(a); t.hearKey(null); expect(t.key).toEqual(a);
+  t.hearKey({ signature: 3, key: null }); expect(t.key).toEqual(a); t.hearKey({ signature: 5, key: null }); expect(t.key).toEqual({ signature: 5, key: null });
+  t.reset(2); expect(t.key).toBeNull();
+});

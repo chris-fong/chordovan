@@ -46,7 +46,7 @@ async function run(): Promise<void> {
     newStretch(m.epoch);
     if (m.type === 'clock') { clock = m; return; }
     news = m;
-    timeline.key = m.key; timeline.add(m.epoch, m.events);
+    timeline.hearKey(m.key); timeline.add(m.epoch, m.events);
     const from = m.beats[0]?.t ?? Infinity;
     beats = [...beats.filter((b) => b.t < from - 0.05 && b.t > m.knownUntil - BEATS_KEPT_S), ...m.beats];      // bars are read again as more is heard
   };
