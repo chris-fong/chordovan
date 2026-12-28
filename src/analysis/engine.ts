@@ -3,11 +3,12 @@ import { BassReader } from './bass.ts';
 import { refineFlatFive, scoreFrames, STATES } from './chordSpace.ts';
 import { ChromaStream } from './chroma.ts';
 import { CQT_HOP, CQT_SR, StreamingCqt } from './cqt.ts';
-import { estimateKey } from './key.ts';
+import { type KeyReading, KeyTracker } from './keyTracker.ts';
 import { findPeaks, SteadyPeaks } from './peaks.ts';
+import { type BarPosition, type Meter, RhythmTracker } from './rhythm.ts';
 import { decideBass, renameByBass } from './slash.ts';
 import { TuningEstimator } from './tuning.ts';
-import type { ChordLabel, Key } from './types.ts';
+import type { ChordLabel } from './types.ts';
 import { viterbi } from './viterbi.ts';
 
 /** Seconds of sound the model reads, and how much of it must lie after a chord change before it is announced. */
@@ -16,6 +17,8 @@ export const SWITCH_PENALTY = 30, SILENCE_DB = -55;            // tuned in Task 
 const WINDOW_FRAMES = Math.ceil((WINDOW_S * CQT_SR) / CQT_HOP), RETUNE_CENTS = 10, REVISE_AFTER_S = 0.8;
 
 /** `id` stays the same when a chord is announced again with a better name. Times count from the last reset, in seconds. */
+/** What the panel shows besides chords, at one moment already heard. */
+export interface Reading { key: KeyReading | null; bpm: number | null; meter: Meter | null; position: BarPosition | null }
 export interface ChordEvent { id: number; startSec: number; label: ChordLabel | null; revised: boolean }
 
 const seconds = (frame: number): number => (frame * CQT_HOP) / CQT_SR;
@@ -32,7 +35,7 @@ class Evidence {
   copy(): Evidence { const e = new Evidence(); addTo(e.model, this.model); addTo(e.dsp, this.dsp); addTo(e.chroma, this.chroma); e.frames = this.frames; e.readings = this.readings; return e; }
 }
 interface Open { id: number; state: number; start: number; heard: Evidence; label: ChordLabel | null; revised: boolean }
-interface Reading { t: number; values: Float32Array }
+interface Sample { t: number; values: Float32Array }
 
 /** Sound in, timed chords out. Knows nothing about browsers. */
 export class ChordEngine {
@@ -46,9 +49,11 @@ export class ChordEngine {
   #applied = 0;
   #total = 0;
   #levels: { t: number; db: number }[] = [];
-  #bassHeard: Reading[] = [];
-  #chromaHeard: Reading[] = [];
-  #chromaSum = new Float32Array(12);
+  #bassHeard: Sample[] = [];
+  #chromaHeard: Sample[] = [];
+  #rhythm!: RhythmTracker;
+  #keys!: KeyTracker;
+  #keyLog: { t: number; reading: KeyReading | null }[] = [];     // changes only
   #committed = 0;                             // frames before this are settled
   #lastState = 0;
   #recent: number[] = [];                     // settled states, ending at #committed
@@ -57,7 +62,13 @@ export class ChordEngine {
 
   constructor(model: ChordModel) { this.#model = model; this.reset(); }
 
-  get key(): Key | null { return estimateKey(this.#chromaSum); }
+  /** Latest key, for spelling chords as they are announced. */
+  get key(): KeyReading | null { return this.#keys.current; }
+
+  readingAt(sec: number): Reading {
+    return { key: this.#keyLog.findLast((k) => k.t <= sec)?.reading ?? null, ...this.#rhythm.readingAt(sec), position: this.#rhythm.positionAt(sec) };
+  }
+  positionAt(sec: number): BarPosition | null { return this.#rhythm.positionAt(sec); }
   get tuningCents(): number { return this.#applied; }
 
   /** Forgets everything, for a new song or after a skip. */
@@ -65,7 +76,7 @@ export class ChordEngine {
     this.#run++;
     this.#cqt = new StreamingCqt(0, WINDOW_S + 1); this.#chroma = new ChromaStream(CQT_SR); this.#bass = new BassReader(CQT_SR);
     this.#steady = new SteadyPeaks(); this.#tuning = new TuningEstimator(); this.#applied = 0; this.#total = 0;
-    this.#levels = []; this.#bassHeard = []; this.#chromaHeard = []; this.#chromaSum = new Float32Array(12);
+    this.#levels = []; this.#bassHeard = []; this.#chromaHeard = []; this.#rhythm = new RhythmTracker(CQT_SR); this.#keys = new KeyTracker(); this.#keyLog = [];
     this.#committed = 0; this.#recent = []; this.#open = null;
   }
 
@@ -73,12 +84,12 @@ export class ChordEngine {
   push(x: Float32Array): void {
     this.#total += x.length;
     this.#cqt.push(x);
+    this.#rhythm.push(x);
     for (const { t, bass } of this.#bass.push(x)) this.#bassHeard.push({ t, values: bass });
     for (const f of this.#chroma.push(x)) {
       this.#levels.push({ t: f.t, db: f.levelDb });
       if (f.levelDb < SILENCE_DB) continue;
       this.#chromaHeard.push({ t: f.t, values: f.chromaLin });
-      addTo(this.#chromaSum, f.chroma);
       this.#tuning.push(this.#steady.push(findPeaks(f.mag, CQT_SR, this.#chroma.fftSize)));
     }
   }
@@ -87,6 +98,7 @@ export class ChordEngine {
   async update(): Promise<ChordEvent[]> {
     const run = this.#run;
     this.#retune();
+    this.#rhythm.update();
     const { data, frames, firstFrame } = this.#cqt.window(WINDOW_FRAMES), now = this.#total;
     const limit = Math.floor((now - LOOKAHEAD_S * CQT_SR) / CQT_HOP);
     if (!frames || limit <= this.#committed) return [];
@@ -102,9 +114,21 @@ export class ChordEngine {
       this.#recent.push(state);
     }
     this.#announce(out, heard, path, firstFrame, limit);
+    for (const e of out) if (!e.revised) this.#rhythm.noteChordChange(e.startSec, 1);
+    this.#followKey(limit);
     this.#committed = limit; this.#lastState = this.#open?.state ?? 0;
     this.#forget();
     return out;
+  }
+
+  #followKey(limit: number): void {
+    const from = seconds(this.#committed), to = seconds(limit), pitches = new Float32Array(12);
+    for (const r of this.#chromaHeard) if (r.t >= from && r.t < to) addTo(pitches, r.values);
+    const top = Math.max(...pitches) || 1;
+    this.#keys.push(this.#open?.label ?? null, to - from, pitches.map((v) => (v / top) * (to - from)));
+    const reading = this.#keys.current, last = this.#keyLog.at(-1)?.reading;
+    if (reading?.signature !== last?.signature || reading?.key?.tonic !== last?.key?.tonic || reading?.key?.mode !== last?.key?.mode) this.#keyLog.push({ t: to, reading });
+    if (this.#keyLog.length > 200) this.#keyLog.shift();
   }
 
   #retune(): void {

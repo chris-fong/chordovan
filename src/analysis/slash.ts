@@ -3,7 +3,8 @@ import type { ChordLabel, Quality } from './types.ts';
 // Tuned in Task 17 on the tuning excerpts only
 export const SLASH = { minSeconds: 0.4, usual: { share: 0.5, lead: 0.2 }, unusual: { share: 0.65, lead: 0.35 } };
 
-const TONES: Record<Quality, number[]> = {
+/** Notes of each chord above its root. */
+export const TONES: Record<Quality, number[]> = {
   maj: [4, 7], min: [3, 7], '7': [4, 7, 10], maj7: [4, 7, 11], m7: [3, 7, 10], sus2: [2, 7], sus4: [5, 7], add9: [2, 4, 7], '6': [4, 7, 9], dim: [3, 6], aug: [4, 8], m7b5: [3, 6, 10],
   '9': [2, 4, 7, 10], maj9: [2, 4, 7, 11], m9: [2, 3, 7, 10], '11': [2, 4, 5, 7, 10], '13': [2, 4, 7, 9, 10], '7b9': [1, 4, 7, 10], '7#9': [3, 4, 7, 10], '7b5': [4, 6, 10], '7#5': [4, 8, 10], dim7: [3, 6, 9], '7sus4': [5, 7, 10],
 };

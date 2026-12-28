@@ -23,7 +23,7 @@ function fifthName(n: number): string {
   return FIFTHS[((step % 7) + 7) % 7] + (sharps > 0 ? '#'.repeat(sharps) : 'b'.repeat(-sharps));
 }
 
-function spellRoot(pc: number, key: Key | null): string {
+export function spellRoot(pc: number, key: Key | null): string {
   if (!key) return PLAIN[pc];
   const centre = keySignature(key) + 2, base = (pc * 7) % 12;
   let best = '', bestDistance = Infinity;
@@ -62,7 +62,7 @@ export function formatChord(c: ChordLabel | null, key: Key | null): string {
   return p.root + p.quality + (p.bass ? '/' + p.bass : '');
 }
 
-const signs = (s: string): string => s.replaceAll('#', '\u266F').replaceAll('b', '\u266D');
+export const signs = (s: string): string => s.replaceAll('#', '\u266F').replaceAll('b', '\u266D');
 
 export function chordParts(c: ChordLabel, key: Key | null): ChordParts {
   const p = spell(c, key);

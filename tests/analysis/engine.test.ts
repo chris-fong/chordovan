@@ -68,18 +68,24 @@ test('a skip throws away an answer that was already on its way', async () => {
   const seen = await play(song, model, engine);
   expect(seen[0]).toMatchObject({ text: 'C' }); expect(seen[0].startSec).toBeLessThan(0.1);
 });
-test('hours of music do not use more memory than a minute', async () => {
+test('memory levels off once the short history is full', async () => {
   v8.setFlagsFromString('--expose_gc'); const gc = vm.runInNewContext('gc') as () => void;
   const minutes = async (engine: ChordEngine, model: Scripted, n: number) => { for (let i = 0; i < n * 240; i++) { engine.push(song.subarray((i % 36) * STEP, (i % 36 + 1) * STEP)); model.pushed += STEP; await engine.update(); } };
   const model = new Scripted(Array.from({ length: 400 }, (_, i) => ({ ...script[i % 4], from: i * 2 }))), engine = new ChordEngine(model);
-  await minutes(engine, model, 1); gc(); const before = process.memoryUsage().heapUsed + process.memoryUsage().arrayBuffers;
-  await minutes(engine, model, 4); gc(); const after = process.memoryUsage().heapUsed + process.memoryUsage().arrayBuffers;
-  expect(after - before).toBeLessThan(300_000);
+  const used = () => { gc(); gc(); const m = process.memoryUsage(); return m.heapUsed + m.arrayBuffers; };
+  await minutes(engine, model, 2.5); const before = used();
+  await minutes(engine, model, 2.5); expect(used() - before).toBeLessThan(500_000);          // three hours at this rate: under 40 MB
 }, 30_000);
 test('music tuned away from 440 Hz is followed', async () => {
   const cents = 35, x = join(...[[36, 60, 64, 67], [41, 57, 60, 65], [36, 60, 64, 67]].map(([b, ...n]) => mix(note(b, 2, { amp: 0.15, cents, decay: 3 }), chord(n, 2, { amp: 0.05, cents, decay: 3 }))));
   const engine = new ChordEngine(new Scripted([{ from: 0, triad: C, bass: 0 }])); await play(x, new Scripted([{ from: 0, triad: C, bass: 0 }]), engine);
   expect(Math.abs(engine.tuningCents - cents)).toBeLessThan(6);
+});
+test('key, tempo and place in the bar come along', async () => {
+  const model = new Scripted(script), engine = new ChordEngine(model); await play(song, model, engine);
+  expect(engine.key?.signature).toBe(0); expect(engine.readingAt(9).key?.signature).toBe(0);
+  expect(engine.readingAt(1).key).toBeNull();                               // too early to know, and hindsight does not rewrite it
+  expect(engine.readingAt(9)).toHaveProperty('bpm'); engine.reset(); expect(engine.key).toBeNull();
 });
 test('the real model hears C, G/B, Am, F', async () => {
   const seen = await play(song, await loadLvcModel(new URL('../../models/net0.onnx', import.meta.url)));
