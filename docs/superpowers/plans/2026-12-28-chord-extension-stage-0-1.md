@@ -500,7 +500,7 @@ export class ChordEngine {
 - Produces:
 
 ```ts
-export interface Meter { beats: number; unit: 4 | 8 }                     // 3/4, 4/4, 5/4, 6/8, 7/8, 9/8, 12/8
+export interface Meter { beats: number; unit: 4 | 8 }                     // 3/4, 4/4, 5/4, 7/4, 6/8, 7/8, 9/8, 12/8
 export interface BarPosition { bar: number; beat: number }                // beat is fractional, 0 = first beat
 export class OnsetCurve { constructor(sr: number); push(x: Float32Array): Float32Array }   // 100 values a second
 export class RhythmTracker {
@@ -523,6 +523,8 @@ export class RhythmTracker {
   - A song starting with a one-beat pickup: `bar` is 0 for the pickup and 1 from the first full bar.
   - 4/4 changing to 3/4: right within 3 bars of the change, and no flicker between the two.
   - One odd bar inside 4/4 does not change the signature.
+  - 4/4, then four bars of 7/4 on one held chord, then 4/4, at 152 BPM: 7 is recognised before the third 7-beat bar ends, 4/4 within 3 bars of its return, and all four bars are 7 beats long in the corrected chart.
+  - Real song, skipped when the file is absent: `audio/GMS Live - Nyanyian Kemenangan.mp3` reads about 60 BPM before 1:08 and 152 BPM after 1:20, and 7 beats a bar between about 3:51 and 4:02.
   - Four chords in two beats, at 0, 0.5, 1 and 1.5: `positionAt` is within 0.06 of each. Chords at 0.25 and 1.75 are not pulled to a beat.
   - A held pad with no onsets, and silence: `bpm` and `meter` are null.
   - Three simulated hours keep every buffer bounded.

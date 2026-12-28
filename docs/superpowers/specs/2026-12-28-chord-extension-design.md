@@ -207,7 +207,7 @@ Built from our own DSP. **[Call]**
 1. Note onsets come from the frame-to-frame rise in the spectrum.
 2. A second Fourier transform over about 6 s of onsets gives the local pulse. Its **instantaneous frequency**, from the phase change between frames (ASAS Lec 3, `f = change in phase / 2 pi T`), is the tempo at that moment. This follows speeding up and slowing down instead of assuming one tempo. The published method is Predominant Local Pulse (Grosche and Mueller), which has also been run in real time.
 3. A tracker follows position in the bar and tempo together. It may drift, or jump when the evidence is strong.
-4. Time signatures: 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 and 12/8. In 6/8, 9/8 and 12/8 the tempo counts dotted quarters. Chord changes, bass notes and low drums mark the first beat. A new signature needs two consistent bars before it is shown, and the affected bars are then corrected.
+4. Time signatures: 3/4, 4/4, 5/4, 7/4, 6/8, 7/8, 9/8 and 12/8. In 6/8, 9/8 and 12/8 the tempo counts dotted quarters. Chord changes, bass notes and low drums mark the first beat. So does how strongly the music repeats at each bar length, which found the 7-beat interlude in Test 3 even though its chord never changes. A new signature needs two consistent bars before it is shown, and the affected bars are then corrected. In a four-bar 7/4 section, 7/4 therefore appears about halfway through on a first listen, and from its first bar on a replay.
 5. Between beats, time is found by **linear interpolation** (ASAS Lec 3), so a chord can sit at any fraction of a beat.
 
 Known limits: half and double tempo can be confused; free-time passages show no tempo; a signature change is always recognised a bar or two late.
