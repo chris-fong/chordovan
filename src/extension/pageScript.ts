@@ -1,7 +1,7 @@
 import { formatKey } from '../analysis/keyTracker.ts';
 import type { BeatInBar } from '../analysis/rhythm.ts';
 import { barStrip, swingAt } from './barStrip.ts';
-import { layoutChart } from './chartLayout.ts';
+import { layoutChart, type Measure } from './chartLayout.ts';
 import { loadFont } from './font.ts';
 import { countIn } from './countIn.ts';
 import { readSettings, type Settings } from './settings.ts';
@@ -11,7 +11,7 @@ import { type Clock, DELAY_S, type FromPage, type News, PORT, type Status, type 
 import { Panel, type View } from './panel.ts';
 import type { Place } from './panelDrag.ts';
 import { SongFollower } from './songFollower.ts';
-import { Timeline } from './timeline.ts';
+import { type ChordView, Timeline } from './timeline.ts';
 
 const SITES: [RegExp, string][] = [[/(^|\.)youtube\.com$/, 'YouTube'], [/(^|\.)spotify\.com$/, 'Spotify']];
 const BEHIND_S = 40, AHEAD_S = 40;
@@ -34,7 +34,7 @@ async function run(): Promise<void> {
     if (text !== title) { title = text; send({ type: 'title', text, sure: !!track?.title }); }
   };
   /** Where nothing can be read beforehand: follow the player from outside, a few seconds behind. */
-  const goLive = (): void => { whole = null; if (panel) panel.countable = false; timeline.reset(epoch); unwatch = watchMedia(document, navigator, send); send({ type: 'live' }); name(); naming = window.setInterval(name, 1000); };
+  const goLive = (): void => { whole = null; if (panel) panel.whole = false; timeline.reset(epoch); unwatch = watchMedia(document, navigator, send); send({ type: 'live' }); name(); naming = window.setInterval(name, 1000); };
   // One panel per page: a new one takes the place of whatever an earlier start left behind
   let frame = 0, panel: Panel | null = null, follower: SongFollower | null = null, gone = false;
   const rest = (): void => { cancelAnimationFrame(frame); clearInterval(naming); clearInterval(clicking); clearTimeout(counting); document.removeEventListener('play', onPlay, true); unwatch(); follower?.stop(); };
@@ -59,7 +59,7 @@ async function run(): Promise<void> {
     clearInterval(clicking); planner.stop(); stopCount(); send({ type: 'clicks', on, drop: true, clicks: [], volume: settings.volume });
     if (on) clicking = window.setInterval(click, PLAN_MS);
   };
-  // Count-in: when the player is started, it waits while whole bars are counted, and comes in on the beat
+  // Count-in: when the player is started, it waits while beats are counted, and comes in on the beat
   let counting = 0, counted = -Infinity;                 // beats up to here were clicked by the count
   const stopCount = (): void => { if (!counting) return; clearTimeout(counting); counting = 0; send({ type: 'clicks', on: settings.metronome, drop: true, clicks: [], volume: settings.volume }); };
   const onPlay = (e: Event): void => {
@@ -81,6 +81,7 @@ async function run(): Promise<void> {
   timeline.detailed = settings.detailed; timeline.numbers = settings.numbers;
   void loadFont(document);
   if (gone) return;                                                     // turned off while the settings were loading
+  let bars: { chords: ChordView[]; measures: Measure<ChordView>[] } | null = null;        // laid out once, not every frame
   const shown = panel = new Panel({
     close: () => { if (open) send({ type: 'close' }); else finish(); },
     settings: (s, still) => {
@@ -89,6 +90,11 @@ async function run(): Promise<void> {
       if (s.metronome !== before.metronome) tick(s.metronome);
       else if (s.volume !== before.volume || (still && s.volume !== heardAt)) send({ type: 'clicks', on: true, drop: false, volume: s.volume, clicks: still && s.volume !== heardAt && !(s.metronome && place()) ? [{ wall: Date.now() + 30, first: true }] : [] });      // let it be heard once
       if (still) heardAt = s.volume;
+    },
+    seek: (sec) => {
+      const m = follower?.media; if (!m || !whole) return;
+      const waits = counting > 0; stopCount(); m.currentTime = sec + late;
+      if (waits) void m.play().catch(() => {});                          // counts again, to the new place
     },
     transpose: (semitones) => { timeline.transpose = semitones; send({ type: 'transpose', semitones }); },
     view: (view) => void chrome.storage.local.set({ view }),
@@ -99,7 +105,7 @@ async function run(): Promise<void> {
   const say = (told: Status): void => { const s = told === 'paused' && counting > 0 ? 'counting' : told; if (s !== status) { status = s; shown.setStatus(s, site); } };
   const following = follower = new SongFollower({
     send, status: say, share: (n) => shown.progress(n), live: goLive,
-    song: (s) => { whole = s; timeline.reset(++epoch); if (s) { timeline.keys = s.readings.map(({ t, key }) => ({ t, key })); timeline.replace(epoch, s.chords.map((c, i) => ({ id: i + 1, ...c, revised: false }))); } },
+    song: (s) => { whole = s; bars = null; shown.whole = s !== null; timeline.reset(++epoch); if (s) { timeline.keys = s.readings.map(({ t, key }) => ({ t, key })); timeline.replace(epoch, s.chords.map((c, i) => ({ id: i + 1, ...c, revised: false }))); } },
   });
 
   const newStretch = (e: number): void => { if (e === epoch) return; epoch = e; timeline.reset(e); news = null; beats = []; };
@@ -119,11 +125,12 @@ async function run(): Promise<void> {
 
   /** Everything is known: only the player's place in the song changes. */
   const drawWhole = (song: WholeSong): void => {
+    const all = (chords: ChordView[]): Measure<ChordView>[] => { if (bars?.chords !== chords) bars = { chords, measures: layoutChart(song.beats, chords, -1, song.to, true) }; return bars.measures; };
     const sec = (following.media?.currentTime ?? 0) - late, said = song.readings.findLast((r) => r.t <= Math.max(sec, song.from)), m = said?.meter ?? null, near = song.beats.filter((b) => b.t > sec - BEHIND_S && b.t < sec + AHEAD_S);
     timeline.hearKey(said?.key ?? null);
     const chords = timeline.chords, key = timeline.key;
     shown.draw({
-      swing: swingAt(near, sec), moment: timeline.at(sec), strip: barStrip(near, chords.map((c) => c.startSec), sec), measures: () => layoutChart(near, chords, sec, song.to),
+      sec, chords, swing: swingAt(near, sec), moment: timeline.at(sec), strip: barStrip(near, chords.map((c) => c.startSec), sec), measures: () => (near.length ? all(chords) : []),
       key: key ? formatKey(key) : '', bpm: said?.bpm ?? null, meter: m ? `${m.beats}/${m.unit}` : '', dotted: m?.unit === 8 && m.beats % 3 === 0, certain: true,
     });
   };
@@ -133,7 +140,7 @@ async function run(): Promise<void> {
     if (!clock || clock.epoch !== epoch) return;
     const sec = clock.sec + (clock.running ? (Date.now() - clock.at) / 1000 : 0), chords = timeline.chords, m = news?.meter ?? null, key = timeline.key;
     shown.draw({
-      swing: swingAt(beats, sec), moment: timeline.at(sec), strip: barStrip(beats, chords.map((c) => c.startSec), sec), measures: () => layoutChart(beats, chords, sec, news?.knownUntil ?? 0),
+      sec, chords, swing: swingAt(beats, sec), moment: timeline.at(sec), strip: barStrip(beats, chords.map((c) => c.startSec), sec), measures: () => layoutChart(beats, chords, sec, news?.knownUntil ?? 0),
       key: key ? formatKey(key) : '', bpm: news?.bpm ?? null, meter: m ? `${m.beats}/${m.unit}` : '', dotted: m?.unit === 8 && m.beats % 3 === 0,
     });
   };

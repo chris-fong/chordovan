@@ -2,7 +2,7 @@ import { STATES } from './chordSpace.ts';
 import { TONES } from './slash.ts';
 
 /** Tuned on the first 38 bars of "Kau 1, 2, 3...", checked against Chris's score. */
-export const DECODE = { beat: 6, half: 11, off: 20, plain: 14, rename: 20, chordNote: 0.19, near: 0.3, odd: 0.56, reader: 0.5 };
+export const DECODE = { beat: 2, half: 11, off: 20, plain: 14, rename: 20, chordNote: 0.19, near: 0.3, odd: 0.56, reader: 0.5 };
 const ON_BEAT_S = 0.06, HALF_FROM_S = 0.5, GAP_S = 2;
 
 /** What each frame costs a bass note, by its distance above the root: nothing for the root, little for notes of the chord. */

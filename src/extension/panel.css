@@ -58,8 +58,8 @@ button:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory)
 .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--rose); transition: transform 160ms var(--ease-out), background-color 160ms ease; }
 .setting[aria-checked="true"] .switch { background: var(--rosewood); }
 .setting[aria-checked="true"] .switch::after { transform: translateX(14px); background: var(--ivory); }
-.bars { min-width: 46px; text-align: center; color: var(--rose); font-variant-numeric: tabular-nums; }
-.bars.on { color: var(--ivory); }
+.beats { min-width: 58px; text-align: center; color: var(--rose); font-variant-numeric: tabular-nums; }
+.beats.on { color: var(--ivory); }
 .volume { all: unset; box-sizing: border-box; width: 118px; height: 24px; cursor: pointer; }
 .volume::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--ivory) var(--at), var(--ebony) var(--at)); }
 .volume::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--ivory); box-shadow: 0 1px 2px rgb(29 9 16 / .5); }
@@ -71,13 +71,18 @@ button:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory)
 .view button { position: relative; height: 26px; padding: 0 9px; line-height: 26px; color: var(--rose); border-radius: 6px; }
 .view button[aria-pressed="true"] { color: var(--ivory); }
 
-/* Previous, current, next, next but one. Chords change with no transition: they must land with the sound */
-.row { display: grid; grid-template-columns: 66px minmax(0, 1fr) 96px 66px; gap: 9px; align-items: baseline; align-self: center; padding-right: 8px; }
-.chord { display: flex; align-items: baseline; white-space: nowrap; font: 700 72px/1 var(--music); letter-spacing: -.025em; min-width: 0; }
-.now { transition: opacity 150ms ease; }
-.near { color: var(--rose); letter-spacing: -.01em; }
-.previous, .after { font-size: 19px; opacity: .72; }
-.next { font-size: 30px; }
+/* Every chord of the song on one ribbon. A new chord is simply there: it must land with the sound. Only scrolling moves */
+.scrolls { scrollbar-width: none; overscroll-behavior: contain; }
+.row { position: relative; display: flex; align-items: baseline; gap: 14px; align-self: center; min-width: 0; margin: 0 -10px 0 -18px; padding: 6px 60% 6px 90px; overflow-x: auto; touch-action: pan-x;
+  mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 28px), transparent); }
+.chord { flex: none; display: flex; align-items: baseline; white-space: nowrap; font: 700 72px/1 var(--music); letter-spacing: -.025em; }
+.near { position: relative; font-size: 26px; color: var(--rose); letter-spacing: -.01em; }
+.near::before { content: ""; position: absolute; inset: -14px -7px; }
+.message { font: 500 16px/22px system-ui, sans-serif; }
+.whole :is(.chord, .beat) { cursor: pointer; }
+.whole :is(.near, .written) { transition: scale 120ms var(--ease-out); }
+.whole :is(.chord, .written):active { scale: .97; }
+@media (hover: hover) and (pointer: fine) { .whole :is(.near, .written, .hold):hover { color: var(--ivory); opacity: 1; } }
 .sign { font-weight: 400; margin: 0 -.05em 0 -.03em; }
 .sign.flat { margin: 0 -.16em 0 -.2em; }
 sup { font-size: .46em; line-height: 1; vertical-align: baseline; position: relative; top: -.78em; margin-left: .06em; letter-spacing: -.005em; }
@@ -86,10 +91,11 @@ sup { font-size: .46em; line-height: 1; vertical-align: baseline; position: rela
 .bass { color: var(--brass); font-size: .74em; position: relative; top: .16em; }
 .near .slash { background: currentColor; }
 .near .bass { color: inherit; }
+.now { transition: opacity 150ms ease; }
 .panel[data-status="paused"] .now { opacity: .5; }
 
 /* Two bars a line, a dot for each held beat, a line on top for chords inside one beat */
-.chart { display: none; align-self: center; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; margin-right: 8px; font: 700 21px/32px var(--music); letter-spacing: -.01em; color: var(--rose); }
+.chart { position: relative; display: none; align-self: center; align-content: start; max-height: 120px; overflow-y: auto; touch-action: pan-y; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; margin-right: 8px; font: 700 21px/32px var(--music); letter-spacing: -.01em; color: var(--rose); }
 .measure { display: flex; min-width: 0; overflow: hidden; height: 36px; padding: 0 .38em; border-left: 1.5px solid; box-sizing: border-box; }
 .measure.last { border-right: 1.5px solid; }
 .beat { flex: 1 1 0; display: flex; justify-content: space-between; gap: .19em; padding-top: 3px; margin-right: .28em; white-space: nowrap; }
@@ -118,15 +124,14 @@ sup { font-size: .46em; line-height: 1; vertical-align: baseline; position: rela
 .mark { position: absolute; top: 11px; width: 7px; height: 7px; margin-left: -3px; border-radius: 50%; background: var(--ivory); }
 .head { position: absolute; top: 2px; left: 0; width: 100%; height: 20px; }
 .head::before { content: ""; position: absolute; left: -1px; top: 0; width: 2px; height: 100%; border-radius: 1px; background: var(--brass); }
-.panel:is([data-status="listening"], [data-status="reading"], [data-status="advert"], [data-status="idle"], [data-status="blocked"], [data-status="failed"], [data-status="refresh"]) :is(.bar, .chart, .near) { display: none; }
+.panel:is([data-status="listening"], [data-status="reading"], [data-status="advert"], [data-status="idle"], [data-status="blocked"], [data-status="failed"], [data-status="refresh"]) :is(.bar, .chart, .chord) { display: none; }
 
 .panel[data-show="chart"] { grid-template-rows: 32px 1fr 18px; row-gap: 4px; padding-bottom: 8px; }
 .panel[data-show="chart"] .foot { justify-content: flex-end; }
 .panel[data-show="chart"] .status { margin-right: 10px; }
 .panel[data-show="chart"] :is(.row, .bar) { display: none; }
 .panel[data-show="chart"] .chart { display: grid; }
-.panel:is([data-status="blocked"], [data-status="failed"], [data-status="refresh"]) .row { display: block; }
-.panel:is([data-status="blocked"], [data-status="failed"], [data-status="refresh"]) .now { display: block; white-space: normal; font: 500 16px/22px system-ui, sans-serif; letter-spacing: 0; }
+.panel:is([data-status="blocked"], [data-status="failed"], [data-status="refresh"]) .row { margin: 0; padding: 0; mask-image: none; }
 .panel:is([data-status="blocked"], [data-status="failed"], [data-status="refresh"]) :is(.info, .view) { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {

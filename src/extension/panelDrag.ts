@@ -1,28 +1,32 @@
-const MARGIN = 16, RESPONSE_S = 0.4, FLICK = 400, MEMORY_MS = 80, FRESH_MS = 60, GLIDE = 0.99;
+const MARGIN = 16, RESPONSE_S = 0.4, FLICK = 400, MEMORY_MS = 80, FRESH_MS = 60, GLIDE = 0.99, TAP_PX = 4;
 export interface Place { x: number; y: number }
 
 /**
  * Moves a fixed-position element with the pointer: exactly while held, then on with its speed into a spring that can be
- * caught again at any moment. It always comes to rest inside the window.
+ * caught again at any moment. It always comes to rest inside the window. A press that hardly moves is a tap on what lies
+ * under it. Lists inside keep a finger's movements to themselves.
  */
 export class Drag {
   readonly #box: HTMLElement;
   readonly #rested: (p: Place) => void;
+  readonly #tapped: (e: Element) => void;
   readonly #still = matchMedia('(prefers-reduced-motion: reduce)');
   readonly #stop = new AbortController();
   #at: Place;
   #speed: Place = { x: 0, y: 0 };
   #frame = 0;
-  #held: { id: number; dx: number; dy: number; log: [number, number, number][] } | null = null;
+  #held: { id: number; dx: number; dy: number; from: Place; on: Element | null; log: [number, number, number][] } | null = null;
 
-  constructor(box: HTMLElement, start: Place | null, rested: (p: Place) => void) {
-    this.#box = box; this.#rested = rested;
+  constructor(box: HTMLElement, start: Place | null, rested: (p: Place) => void, tapped: (e: Element) => void = () => {}) {
+    this.#box = box; this.#rested = rested; this.#tapped = tapped;
     this.#at = this.#inside(start ?? { x: Infinity, y: MARGIN });
     this.#draw();
     const signal = this.#stop.signal;
     box.addEventListener('pointerdown', (e) => this.#down(e), { signal });
     box.addEventListener('pointermove', (e) => this.#move(e), { signal });
     for (const n of ['pointerup', 'pointercancel'] as const) box.addEventListener(n, (e) => this.#up(e), { signal });
+    // a finger in a list scrolls it, and a click without a pointer comes from the keyboard
+    box.addEventListener('click', (e) => { const touch = (e as PointerEvent).pointerType === 'touch'; if (touch || e.detail === 0) this.#tapped(e.composedPath()[0] as Element); }, { signal });
     addEventListener('resize', () => { if (!this.#held) this.#settle(this.#inside(this.#at), false); }, { signal });
   }
 
@@ -33,10 +37,12 @@ export class Drag {
   #draw(): void { this.#box.style.translate = `${this.#at.x}px ${this.#at.y}px`; }
 
   #down(e: PointerEvent): void {
-    if (this.#held || e.button !== 0 || (e.composedPath()[0] as Element).closest?.('button, .settings')) return;
-    cancelAnimationFrame(this.#frame);
+    const on = e.composedPath()[0] as Element;
+    if (this.#held || e.button !== 0 || on.closest?.('button, .settings') || (e.pointerType === 'touch' && on.closest?.('.scrolls'))) return;
+    const caught = this.#frame !== 0;                                 // stopping a moving panel is no tap
+    cancelAnimationFrame(this.#frame); this.#frame = 0;
     this.#box.setPointerCapture(e.pointerId); this.#box.classList.add('dragging');
-    this.#held = { id: e.pointerId, dx: e.clientX - this.#at.x, dy: e.clientY - this.#at.y, log: [[e.timeStamp, e.clientX, e.clientY]] };
+    this.#held = { id: e.pointerId, dx: e.clientX - this.#at.x, dy: e.clientY - this.#at.y, from: { x: e.clientX, y: e.clientY }, on: caught ? null : on, log: [[e.timeStamp, e.clientX, e.clientY]] };
   }
 
   #move(e: PointerEvent): void {
@@ -54,6 +60,7 @@ export class Drag {
     const h = this.#held;
     if (h?.id !== e.pointerId) return;
     this.#held = null; this.#box.classList.remove('dragging');
+    if (h.on && e.type === 'pointerup' && Math.hypot(e.clientX - h.from.x, e.clientY - h.from.y) < TAP_PX && !h.log.some(([, x, y]) => Math.hypot(x - h.from.x, y - h.from.y) >= TAP_PX)) this.#tapped(h.on);
     const a = h.log[0], b = h.log.at(-1)!, dt = (b[0] - a[0]) / 1000, moving = e.timeStamp - b[0] < FRESH_MS && dt > 0;
     this.#speed = moving ? { x: (b[1] - a[1]) / dt, y: (b[2] - a[2]) / dt } : { x: 0, y: 0 };
     const glide = (v: number) => (v / 1000) * (GLIDE / (1 - GLIDE));
@@ -62,7 +69,7 @@ export class Drag {
 
   #settle(to: Place, flicked: boolean): void {
     cancelAnimationFrame(this.#frame);
-    const rest = () => { this.#at = to; this.#speed = { x: 0, y: 0 }; this.#draw(); this.#rested(to); };
+    const rest = () => { this.#frame = 0; this.#at = to; this.#speed = { x: 0, y: 0 }; this.#draw(); this.#rested(to); };
     if (this.#still.matches) { rest(); return; }
     const w = (2 * Math.PI) / RESPONSE_S, z = flicked ? 0.8 : 1;
     let last = performance.now();

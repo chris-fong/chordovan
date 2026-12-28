@@ -27,6 +27,10 @@ describe('compound time, as in number notation', () => {
   test('chords on single eighths', () => expect(draw(lay(beatsOf([[6, 8]]), chords([0, 'G'], [0.67, 'D'], [1.33, 'Em']))[0])).toBe('_G.D _.Em.'));
 });
 describe('bars', () => {
+  test('a whole song is laid out at once, every beat and chord with its time', () => {
+    const m = layoutChart(beatsOf(Array(20).fill([4, 4])), chords([0, 'C'], [9, 'G'], [70, 'F']), -1, 1e9, true); expect(m.length).toBe(20); expect(m.at(-1)!.line - m[0].line).toBe(9); expect(m.map((q) => q.start)).toEqual(m.map((_, i) => 4 * i));
+    expect(m[2].cells.map((q) => q.t)).toEqual([8, 9, 10, 11]); expect(m[2].cells[1].slots[0]).toMatchObject({ name: 'G', at: 9 }); expect(m[4].cells[0].slots[0]).toMatchObject({ name: 'G', at: 16, again: true });
+  });
   test('a held chord is written again at the start of a line, dots elsewhere', () => {
     const m = lay(beatsOf(Array(6).fill([4, 4])), chords([0, 'C#m']), 0); expect(m.map(draw)).toEqual(['C#m . . .', '. . . .', 'C#m . . .', '. . . .', 'C#m . . .', '. . . .']);
     expect(m[2].cells[0].slots[0]).toMatchObject({ again: true });
@@ -35,7 +39,7 @@ describe('bars', () => {
   test('a pickup is as short as it is, on its own line', () => { const m = lay(beatsOf([[4, 4], [4, 4], [4, 4]], 0, 1), chords([0, 'G'], [1, 'C'])); expect(m.map(draw)).toEqual(['G', 'C . . .', '. . . .']); expect(m.map((q) => q.line)).toEqual([0, 1, 1]); });
   test('exactly one chord is lit: the one being heard, where it was last written', () => {
     const beats = beatsOf(Array(6).fill([4, 4])), c = chords([0, 'C#m'], [6, 'F#'], [7, 'C#m'], [22, 'A']);
-    const lit = (sec: number) => lay(beats, c, sec).flatMap((m) => m.cells.flatMap((q, i) => q.slots.filter((s) => s.kind === 'chord' && s.now).map((s) => `${m.bar}.${i} ${s.kind === 'chord' && s.name}`)));
+    const lit = (sec: number) => [lay(beats, c, sec).flatMap((m) => m.cells.flatMap((q, i) => q.slots.flatMap((s) => (s.kind === 'chord' ? [{ at: s.at, text: `${m.bar}.${i} ${s.name}` }] : [])))).findLast((s) => s.at <= sec)?.text];
     expect(lit(1)).toEqual(['1.0 C#m']); expect(lit(6.5)).toEqual(['2.2 F#']); expect(lit(7.5)).toEqual(['2.3 C#m']); expect(lit(10)).toEqual(['3.0 C#m']); expect(lit(19)).toEqual(['5.0 C#m']); expect(lit(23)).toEqual(['6.2 A']);
   });
   test('what is not known yet is blank', () => expect(lay(beatsOf([[4, 4], [4, 4]]).slice(0, 6), chords([0, 'C'], [4, 'F']), 0, 5.5).map(draw)).toEqual(['C . . .', 'F .    ']));

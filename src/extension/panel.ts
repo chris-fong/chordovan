@@ -12,8 +12,8 @@ import type { ChordView, Moment } from './timeline.ts';
 import type { Status } from './messages.ts';
 
 export type View = 'now' | 'chart';
-export interface PanelState { moment: Moment; strip: BarStrip | null; /** Where the metronome's pendulum hangs, -1 to 1. */ swing?: number | null; measures: () => Measure<ChordView>[]; key: string; bpm: number | null; dotted: boolean; meter: string; /** Known from the whole song, so labels change at once, on the beat. */ certain?: boolean }
-export interface PanelHandlers { close(): void; transpose(semitones: number): void; settings(s: Settings, still: boolean): void; view(v: View): void; moved(p: Place): void }
+export interface PanelState { /** The moment being heard, in seconds, and every chord known. */ sec: number; chords: ChordView[]; moment: Moment; strip: BarStrip | null; /** Where the metronome's pendulum hangs, -1 to 1. */ swing?: number | null; measures: () => Measure<ChordView>[]; key: string; bpm: number | null; dotted: boolean; meter: string; /** Known from the whole song, so labels change at once, on the beat. */ certain?: boolean }
+export interface PanelHandlers { close(): void; transpose(semitones: number): void; settings(s: Settings, still: boolean): void; /** The user chose a chord or a beat. */ seek(sec: number): void; view(v: View): void; moved(p: Place): void }
 
 const CARD_PX = 250, SWING_DEG = 24, EXIT_MS = 150, LASTS_MS = 1000;
 const LABELS: Partial<Record<Status, string>> = { listening: 'Listening ahead...', reading: 'Analyzing...', advert: 'Waiting for the advert to end', idle: 'Waiting for a song', paused: 'Paused', counting: 'Counting in...', slow: 'Falling behind' };
@@ -55,7 +55,7 @@ export class Panel {
     this.#less.setAttribute('aria-label', 'Down a semitone'); this.#more.setAttribute('aria-label', 'Up a semitone');
     this.#less.addEventListener('click', () => this.#shift(this.#semitones - 1)); this.#more.addEventListener('click', () => this.#shift(this.#semitones + 1)); this.#amount.addEventListener('click', () => this.#shift(0));
     views.setAttribute('role', 'group'); views.setAttribute('aria-label', 'View'); views.append(this.#views.now, this.#views.chart);
-    for (const v of ['now', 'chart'] as const) this.#views[v].addEventListener('click', () => this.#choose(v));
+    for (const v of ['now', 'chart'] as const) this.#views[v].addEventListener('click', () => this.#look(v));
     close.setAttribute('aria-label', 'Turn off chords'); close.title = version ? `Turn off chords (version ${version})` : 'Turn off chords'; close.addEventListener('click', () => on.close());
     close.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>';
     this.#metronome.innerHTML = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6.5L3.75 15.75h10.5L12 6.5"/><path class="needle" d="M9 13V2"/></svg>';
@@ -81,7 +81,7 @@ export class Panel {
     this.#rise();
     doc.addEventListener('fullscreenchange', this.#rise);
     doc.addEventListener('pointerdown', this.#outside, true); doc.addEventListener('keydown', this.#escape, true);
-    this.#drag = new Drag(this.#box, place, (p) => this.#on.moved(p));
+    this.#drag = new Drag(this.#box, place, (p) => this.#on.moved(p), (e) => this.#choose(e));
   }
 
   /**
@@ -133,8 +133,9 @@ export class Panel {
     if (EMPTY.includes(this.#state)) return;
     const measures = this.#view === 'chart' ? s.measures() : [], chart = measures.length > 0;
     this.#box.dataset.show = chart ? 'chart' : 'now';
-    if (chart) this.#chart.show(measures);
-    else { this.#now.chords(s.moment); this.#now.strip(s.strip, this.#still.matches); }
+    const paused = this.#state === 'paused';
+    if (chart) this.#chart.show(measures, s.sec, paused);
+    else { this.#now.chords(s.chords, s.moment.current?.id ?? null, paused); this.#now.strip(s.strip, this.#still.matches); }
     const wants = this.#view === 'chart' && !chart && this.#state === 'playing' ? 'No steady beat' : (LABELS[this.#state] ?? '');
     if (this.#status.textContent !== wants) this.#status.textContent = wants;
     if (this.#card.settings.metronome && !this.#still.matches) this.#hang(s.swing ?? 0);
@@ -145,8 +146,14 @@ export class Panel {
 
   #text(e: HTMLElement, t: string): void { if (e.textContent !== t) e.textContent = t; }
 
-  /** Whether songs can be counted in: only where the player waits for us. */
-  set countable(on: boolean) { this.#card.countable = on; }
+  /** The whole song is known and its player can be sent anywhere: chords can be chosen, and songs counted in. */
+  set whole(on: boolean) { this.#card.countable = on; this.#box.classList.toggle('whole', on); }
+  /** A chord on the ribbon, or a chord or beat in the chart. */
+  #choose(e: Element): void {
+    const sec = this.#box.classList.contains('whole') ? e.closest<HTMLElement>('[data-sec]')?.dataset.sec : undefined;
+    if (sec === undefined) return;
+    this.#now.follow(); this.#chart.follow(); this.#on.seek(+sec);
+  }
   readonly #outside = (e: Event): void => { if (!e.composedPath().includes(this.#host)) this.#open(false); };
   readonly #escape = (e: KeyboardEvent): void => { if (e.key === 'Escape') this.#open(false); };
   #open(on: boolean): void {
@@ -157,7 +164,7 @@ export class Panel {
   /** Set on the needle itself, every frame, from the place in the song: no easing, or it would lag the beat. */
   #hang(swing: number): void { this.#metronome.querySelector<SVGElement>('.needle')!.style.transform = `rotate(${(swing * SWING_DEG).toFixed(1)}deg)`; }
 
-  #choose(v: View): void { this.#view = v; this.#mark(); this.#on.view(v); }
+  #look(v: View): void { this.#view = v; this.#mark(); this.#on.view(v); }
   #shift(n: number): void { const to = Math.max(-12, Math.min(12, n)); if (to === this.#semitones) return; this.#semitones = to; this.#steady.key.clear(); this.#mark(); this.#on.transpose(to); }
 
   #mark(): void {

@@ -11,7 +11,7 @@ writeFileSync(join(folder, 'index.html'), `<!DOCTYPE html><meta charset="utf-8">
 let failed = 0; const check = (n, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}  ${detail}`); if (!ok) failed++; };
 const site = await serve(folder), chrome = await launch(fileURLToPath(new URL('../../dist', import.meta.url)), ['--window-size=1000,560']);
 const PANEL = '[...document.documentElement.children].find((e) => e.shadowRoot)?.shadowRoot.querySelector(".panel")';
-const STATE = `(() => { const p = ${PANEL}, t = (c) => p?.querySelector(c)?.textContent ?? ''; return { t: a.currentTime, status: p?.dataset.status, key: t('.key'), bpm: t('.bpm'), meter: t('.meter'), now: t('.now'), next: t('.near.next, .next'), after: t('.after'), bars: p?.querySelectorAll('.measure').length, blanks: [...(p?.querySelectorAll('.measure') ?? [])].slice(-1)[0]?.textContent }; })()`;
+const STATE = `(() => { const p = ${PANEL}, t = (c) => p?.querySelector(c)?.textContent ?? '', n = p?.querySelector('.now'); return { t: a.currentTime, status: p?.dataset.status, key: t('.key'), bpm: t('.bpm'), meter: t('.meter'), now: t('.now'), next: n?.nextSibling?.textContent ?? '', after: n?.nextSibling?.nextSibling?.textContent ?? '', bars: p?.querySelectorAll('.measure').length, blanks: [...(p?.querySelectorAll('.measure') ?? [])].slice(-1)[0]?.textContent }; })()`;
 async function listen(from, seconds, view) {
   const page = await chrome.open(site.url), at = (js) => chrome.evaluate(page.session, js); await at(`a.currentTime = ${from}; a.play()`); await sleep(300); await chrome.click(site.url);
   const seen = []; for (let i = 0; i < seconds * 2; i++) { await sleep(500); seen.push(await at(STATE)); }
