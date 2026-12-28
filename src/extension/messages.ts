@@ -7,7 +7,7 @@ import type { MediaEventName } from './session.ts';
 export const DELAY_S = 4;
 export const PORT = 'chords';
 
-export type Status = 'listening' | 'playing' | 'paused' | 'slow' | 'blocked' | 'off';
+export type Status = 'listening' | 'playing' | 'paused' | 'slow' | 'blocked' | 'failed' | 'off';
 
 /** Background to the hidden page. */
 export type ToOffscreen = { to: 'offscreen'; type: 'start'; streamId: string; tabId: number; epoch: number };
@@ -22,6 +22,8 @@ export type FromPage = { type: 'media'; event: MediaEventName } | { type: 'playi
  * time signature are those of the moment being heard.
  */
 export interface News { type: 'news'; epoch: number; events: ChordEvent[]; beats: BeatInBar[]; knownUntil: number; key: KeyReading | null; bpm: number | null; meter: Meter | null; slow: boolean }
+/** The analysis cannot run. The sound plays on. */
+export interface Fault { type: 'fault'; epoch: number }
 /** The second being heard at the wall-clock time `at`. */
 export interface Clock { type: 'clock'; epoch: number; sec: number; at: number; running: boolean }
 /** Hidden page to the page script. */

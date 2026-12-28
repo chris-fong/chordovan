@@ -1,7 +1,8 @@
 import type { StartReply, ToBackground, ToOffscreen } from './messages.ts';
 import { type Action, Session } from './session.ts';
+import { withLimit } from './timeLimit.ts';
 
-const IDLE = 'Show chords for this tab', RUNNING = 'Stop showing chords';
+const IDLE = 'Show chords for this tab', RUNNING = 'Stop showing chords', START_LIMIT_MS = 8000;
 
 const hasPage = async (): Promise<boolean> =>
   (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT' as chrome.runtime.ContextType] })).length > 0;
@@ -36,7 +37,7 @@ async function start(tabId: number, epoch: number): Promise<void> {
 async function perform(session: Session, actions: Action[]): Promise<void> {
   for (const a of actions) {
     if (a.do === 'stop') { await closePage(); await label(a.tabId, IDLE); continue; }
-    try { await start(a.tabId, session.epoch); } catch (e) {
+    try { await withLimit(start(a.tabId, session.epoch), START_LIMIT_MS, 'Starting'); } catch (e) {
       await closePage();
       session.onTabGone(a.tabId);
       await label(a.tabId, `Chords can't run on this page. ${e instanceof Error ? e.message : e}`, '!');

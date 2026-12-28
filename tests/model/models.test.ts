@@ -29,8 +29,23 @@ const runs = async (m: ChordModel, n: number) => { for (let i = 0; i < n; i++) a
 
 test('stays on the full model while it is fast enough', async () => { const { log, model } = adaptive(Array(20).fill(200)); await runs(model, 20); expect(log).not.toContain('small'); });
 test('one slow run changes nothing', async () => { const { model } = adaptive([100, 100, 900, 100, 100, 100, 900, 100, 100, 100]); await runs(model, 10); expect(model.usingSmall).toBe(false); });
-test('moves to the small model when runs stay slow, and stays there', async () => {
-  const { log, model } = adaptive(Array(20).fill(300)); await runs(model, 12);
-  expect(log.indexOf('small')).toBe(5); expect(log.lastIndexOf('full')).toBe(4); expect(model.usingSmall).toBe(true);
+const EVERY = 250;                                                     // the engine asks four times a second
+/** Full runs take what `ms` says at each moment; the clock also moves on between runs. */
+function changing(ms: (now: number) => number) {
+  const log: string[] = []; clock = 0;
+  const model = new AdaptiveModel(timed('full', () => ms(clock), log), timed('small', () => 20, log), 250, () => clock);
+  return { log, model, until: async (t: number) => { while (clock < t) { const began = clock; await model.run(cqt, frames); clock = Math.max(clock, began + EVERY); } } };
+}
+test('a slow second or two changes nothing', async () => { const { model, until } = changing((t) => (t > 5000 && t < 7000 ? 600 : 100)); await until(15_000); expect(model.usingSmall).toBe(false); });
+test('about three slow seconds move it to the small model', async () => { const { model, until } = changing(() => 300); await until(2_500); expect(model.usingSmall).toBe(false); await until(6_000); expect(model.usingSmall).toBe(true); });
+test('it returns to the full model once the computer is free again', async () => { const { model, until } = changing((t) => (t < 20_000 ? 400 : 100)); await until(15_000); expect(model.usingSmall).toBe(true); await until(100_000); expect(model.usingSmall).toBe(false); });
+test('on a slow computer it tries again less and less often', async () => {
+  const { log, model, until } = changing(() => 400); await until(600_000); expect(model.usingSmall).toBe(true);
+  expect(log.filter((n) => n === 'full').length).toBeLessThan(40);
 });
-test('a new song goes back to the full model', async () => { const { model } = adaptive(Array(20).fill(300)); await runs(model, 6); model.reset(); expect(model.usingSmall).toBe(false); });
+test('a skip or a new song goes back to the full model', async () => { const { model, until } = changing(() => 300); await until(6_000); expect(model.usingSmall).toBe(true); model.reset(); expect(model.usingSmall).toBe(false); });
+test('if the full model fails, the small one answers; if both fail, so does the answer', async () => {
+  const broken: ChordModel = { run: () => Promise.reject(new Error('no memory')) }, log: string[] = [], model = new AdaptiveModel(broken, timed('small', () => 20, log), 250, () => clock);
+  await model.run(cqt, frames); expect(log).toEqual(['small']); expect(model.usingSmall).toBe(true);
+  await expect(new AdaptiveModel(broken, broken).run(cqt, frames)).rejects.toThrow('no memory');
+});

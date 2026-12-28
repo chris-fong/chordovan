@@ -2,11 +2,12 @@ import { clampSemitones } from '../analysis/transpose.ts';
 import type { Captured, FromProcessor, ToProcessor } from '../audio/delayProcessor.ts';
 import { PitchShift } from '../audio/pitchShift.ts';
 import { CaptureWatch } from './captureWatch.ts';
-import { DELAY_S, type FromPage, type News, PORT, type StartReply, type Status, type ToBackground, type ToOffscreen, type ToPage } from './messages.ts';
+import { DELAY_S, type Fault, type FromPage, type News, PORT, type StartReply, type Status, type ToBackground, type ToOffscreen, type ToPage } from './messages.ts';
 import { Session } from './session.ts';
 import type { ToWorker } from './worker.ts';
 
-const CLOCK_EVERY_MS = 250;
+/** The same on every computer: a headset that runs at 16 kHz would otherwise cost the chords their upper half. */
+const RATE = 48000, CLOCK_EVERY_MS = 250;
 
 /** Plays one tab's sound late, and reports to the panel on that tab. */
 class Player {
@@ -24,6 +25,7 @@ class Player {
   #heardSec = 0;
   #clockAt = 0;
   #slow = false;
+  #failed = false;                             // no chords, sound only
 
   constructor(tabId: number, epoch: number) { this.#tabId = tabId; this.#session = new Session({ activeTab: tabId, epoch }); }
 
@@ -32,7 +34,7 @@ class Player {
       audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } } as unknown as MediaTrackConstraints,
     });
     this.#stream.getAudioTracks()[0].addEventListener('ended', () => this.#end());
-    const context = this.#context = new AudioContext();
+    const context = this.#context = new AudioContext({ sampleRate: RATE });
     await context.audioWorklet.addModule('delayProcessor.js');
     const shift = this.#shift = await PitchShift.create(context, new URL('stretch.js', location.href).href);
     await context.resume();
@@ -41,7 +43,8 @@ class Player {
       numberOfInputs: 1, outputChannelCount: [2], processorOptions: { delayS: DELAY_S - shift.latency, epoch: this.#session.epoch },
     });
     node.port.onmessage = ({ data }: MessageEvent<FromProcessor>) => { if (data.type === 'captured') this.#captured(data); else this.#pause(false); };
-    this.#worker.onmessage = ({ data }: MessageEvent<News>) => this.#news(data);
+    this.#worker.onmessage = ({ data }: MessageEvent<News | Fault>) => { if (data.type === 'news') this.#news(data); else if (data.epoch === this.#session.epoch) this.#fail(); };
+    this.#worker.onerror = () => this.#fail();
     this.#ask({ type: 'start', sampleRate: context.sampleRate, epoch: this.#session.epoch });
     context.createMediaStreamSource(this.#stream).connect(node).connect(shift.input);
     shift.output.connect(context.destination);
@@ -70,8 +73,11 @@ class Player {
     if (this.#status === 'listening' && played > 0) { this.#set(this.#slow ? 'slow' : 'playing'); this.#clock(); } else if (Date.now() - this.#clockAt >= CLOCK_EVERY_MS) this.#clock();
   }
 
+  #fail(): void { this.#failed = true; this.#set('failed'); }
+
   #news(n: News): void {
     if (n.epoch !== this.#session.epoch) return;
+    if (this.#failed) { this.#failed = false; this.#set(this.#paused ? 'paused' : this.#heardSec > 0 ? 'playing' : 'listening'); }
     this.#slow = n.slow;
     if (this.#status === 'playing' && n.slow) this.#set('slow'); else if (this.#status === 'slow' && !n.slow) this.#set('playing');
     this.#send(n);
@@ -106,7 +112,7 @@ class Player {
   #ask(m: ToWorker, transfer: Transferable[] = []): void { this.#worker.postMessage(m, transfer); }
   #tell(m: ToProcessor): void { this.#node?.port.postMessage(m); }
   #send(m: ToPage): void { try { this.#page?.postMessage(m); } catch { /* the page has gone */ } }
-  #set(status: Status): void { if (status !== this.#status) { this.#status = status; this.#send({ type: 'status', status }); } }
+  #set(wanted: Status): void { const status = this.#failed && wanted !== 'blocked' ? 'failed' : wanted; if (status !== this.#status) { this.#status = status; this.#send({ type: 'status', status }); } }
 
   #end(): void {
     this.#stream?.getTracks().forEach((t) => t.stop());          // hands the sound back to the tab at once

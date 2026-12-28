@@ -31,29 +31,49 @@ export class AveragedModel implements ChordModel {
   }
 }
 
-const RECENT = 5;
+const RECENT = 3, SLOW_FOR_MS = 3000, TRIAL_MS = 1000, RETRY_MS = 60_000, RETRY_MAX_MS = 480_000;
 
-/** Uses the full model until this computer proves too slow for it, then the small one for the rest of the song. */
+/**
+ * Uses the full model unless this computer cannot keep up for a few seconds on end, or the model fails. Then the small one
+ * takes over, and the full one is tried again later: after a minute at first, then less and less often.
+ */
 export class AdaptiveModel implements ChordModel {
   readonly #full: ChordModel;
   readonly #small: ChordModel;
   readonly #limit: number;
   readonly #now: () => number;
   #times: number[] = [];
-  #slow = false;
+  #slowSince: number | null = null;
+  #smallUntil: number | null = null;
+  #wait = RETRY_MS;
+  #backAt = -Infinity;                       // when the full model last came back on trial
 
   constructor(full: ChordModel, small: ChordModel, limitMs = 250, now: () => number = () => performance.now()) {
     this.#full = full; this.#small = small; this.#limit = limitMs; this.#now = now;
   }
 
-  get usingSmall(): boolean { return this.#slow; }
-  reset(): void { this.#slow = false; this.#times = []; }
+  get usingSmall(): boolean { return this.#smallUntil !== null; }
+  /** For a new song or after a skip: a fresh start with the full model. */
+  reset(): void { this.#times = []; this.#slowSince = this.#smallUntil = null; this.#wait = RETRY_MS; this.#backAt = -Infinity; }
 
   async run(cqt: Float32Array, frames: number): Promise<ModelFrames> {
-    if (this.#slow) return this.#small.run(cqt, frames);
-    const t = this.#now(), out = await this.#full.run(cqt, frames);
-    this.#times = [...this.#times, this.#now() - t].slice(-RECENT);
-    this.#slow = this.#times.length === RECENT && [...this.#times].sort((a, b) => a - b)[RECENT >> 1] > this.#limit;
+    const began = this.#now();
+    if (this.#smallUntil !== null) {
+      if (began < this.#smallUntil) return this.#small.run(cqt, frames);
+      this.#smallUntil = null; this.#backAt = began;
+    }
+    let out: ModelFrames;
+    try { out = await this.#full.run(cqt, frames); } catch { this.#stepDown(); return this.#small.run(cqt, frames); }
+    const now = this.#now();
+    this.#times = [...this.#times, now - began].slice(-RECENT);
+    const slow = this.#times.length === RECENT && [...this.#times].sort((a, b) => a - b)[RECENT >> 1] > this.#limit;
+    if (!slow) { this.#slowSince = null; if (now - this.#backAt > RETRY_MS) this.#wait = RETRY_MS; return out; }
+    this.#slowSince ??= now;
+    if (now - this.#slowSince >= (this.#wait > RETRY_MS ? TRIAL_MS : SLOW_FOR_MS)) this.#stepDown();
     return out;
+  }
+
+  #stepDown(): void {
+    this.#smallUntil = this.#now() + this.#wait; this.#wait = Math.min(2 * this.#wait, RETRY_MAX_MS); this.#times = []; this.#slowSince = null;
   }
 }

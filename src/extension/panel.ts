@@ -51,6 +51,8 @@ export class Panel {
     close.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>';
     info.append(this.#info.key, stepper, this.#info.bpm, this.#info.meter); tools.append(views, close); top.append(info, tools);
     this.#status.setAttribute('role', 'status'); this.#wait.append(el('i')); foot.append(this.#now.bar, this.#wait, this.#status);
+    // a click must not leave a button holding the keyboard: the space bar belongs to the player
+    this.#box.addEventListener('mousedown', (e) => e.preventDefault());
     this.#box.append(top, this.#now.row, this.#chart.root, foot);
     const style = el('style'); style.textContent = css;
     this.#root.append(style, this.#box);
@@ -101,12 +103,13 @@ export class Panel {
       (this.#wait.firstChild as HTMLElement).animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: this.#waitSec * 1000, fill: 'forwards' });     // the wait really is this long
     }
     if (status === 'blocked') this.#now.message(`Can't capture audio from ${site}. Normal playback restored.`);
-    else if (before === 'blocked') this.#now.clear();
+    else if (status === 'failed') this.#now.message('Couldn\'t read the chords. The sound carries on.');
+    else if (before === 'blocked' || before === 'failed') this.#now.clear();
     this.#mark();
   }
 
   draw(s: PanelState): void {
-    if (this.#state === 'listening' || this.#state === 'blocked' || this.#state === 'off') return;
+    if (this.#state === 'listening' || this.#state === 'blocked' || this.#state === 'failed' || this.#state === 'off') return;
     const measures = this.#view === 'chart' ? s.measures() : [], chart = measures.length > 0;
     this.#box.dataset.show = chart ? 'chart' : 'now';
     if (chart) this.#chart.show(measures);
