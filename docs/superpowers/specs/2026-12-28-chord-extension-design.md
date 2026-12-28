@@ -104,7 +104,7 @@ Working reference: `design/panel-mockup.html`. Main rules, chosen by Chris: `emi
 | Ebony | `#1d0910` | Shadow, view switch |
 
 - **Signature:** the bass note sits lower than the chord, in brass, after a drawn slash. It is the one thing this extension shows that others miss.
-- **Type:** chords in bold Charter, like engraved sheet music, with real sharp and flat signs. Everything else in the system font.
+- **Type:** chords in bold Charis SIL, the freely licensed form of Charter, like engraved sheet music, with real sharp and flat signs. Everything else in the system font.
 - **Chord changes are never animated.** They happen every second or two and must land exactly with the sound.
 - The panel opens from the toolbar corner in 200 ms and closes the same way in 150 ms.
 - "Listening ahead..." shows a line that fills in exactly 4 s, because that is the real wait.
@@ -221,7 +221,7 @@ Fallback if targets are missed: BeatNet, a small network built for live beat and
 - A tracker over 24 keys, fed by the recognised chords and pitch content of about the last 20 s.
 - A change needs about 8 s of consistent evidence, so one borrowed chord does not flip it.
 - Shown as `G major, 1#`. Relative keys (G major and E minor) share a signature and are easily confused, so when only the signature is certain, only `1#` is shown.
-- It also decides sharp or flat spelling. Chords already shown are not respelled; the saved chart is.
+- It also decides sharp or flat spelling. When the key changes, the chords on show are respelled together.
 
 ### Live transpose
 

@@ -25,7 +25,7 @@ const site = await serve(here('./page')), chrome = await launch(here('../../dist
 try {
   await chrome.spyOnAudioPage(SPY);
   const page = await chrome.open(site.url), at = (js) => chrome.evaluate(page.session, js);
-  const status = async () => JSON.parse((await at('document.documentElement.dataset.chordPanel ?? null')) ?? '{}').status;
+  const PANEL = '[...document.documentElement.children].find((e) => e.shadowRoot)?.shadowRoot.querySelector(".panel")', status = () => at(`${PANEL}?.dataset.status ?? null`);
   await at('a.play()'); await sleep(500);
   const t0 = Date.now(); await chrome.click(site.url);
   let audio = await chrome.audioPage();
@@ -51,7 +51,7 @@ try {
   check('three quick clicks leave one copy', (await pages()) === 1, `${await pages()} audio pages`);
   const other = await chrome.open(site.url + '?second'); await chrome.evaluate(other.session, 'a.play()');
   await chrome.click(site.url + '?second'); await sleep(2000);
-  check('another tab takes over', (await pages()) === 1 && (await at('document.documentElement.dataset.chordPanel ?? null')) === null, `${await pages()} audio pages`);
+  check('another tab takes over', (await pages()) === 1 && (await status()) === null, `${await pages()} audio pages`);
   await chrome.send('Target.closeTarget', { targetId: other.targetId }); await sleep(1200);
   check('closing the tab ends capture', (await pages()) === 0, `${await pages()} audio pages`);
   await chrome.click(site.url); await sleep(1500); check('a new click starts cleanly', (await pages()) === 1, `${await pages()} audio pages`);

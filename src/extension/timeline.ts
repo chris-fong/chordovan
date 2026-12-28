@@ -2,13 +2,15 @@ import type { ChordEvent } from '../analysis/engine.ts';
 import type { KeyReading } from '../analysis/keyTracker.ts';
 import { chordParts, formatChord, toStandard } from '../analysis/names.ts';
 import { spellingKey, transposeChord, transposeKey } from '../analysis/transpose.ts';
-import type { ChordParts } from '../analysis/types.ts';
+import type { ChordLabel, ChordParts } from '../analysis/types.ts';
 
 /** A chord ready to show. `parts` is null for N.C. */
 export interface ChordView { id: number; startSec: number; name: string; parts: ChordParts | null }
 export interface Moment { previous: ChordView | null; current: ChordView | null; next: ChordView | null; after: ChordView | null }
 
-const KEEP = 400;
+const KEEP = 400, SETTLE_S = 0.7;
+/** The same chord, give or take a 7th or an added note. */
+const akin = (a: ChordLabel | null, b: ChordLabel | null): boolean => !!a && !!b && a.root === b.root && a.bass === b.bass && /^m(?!aj)/.test(a.quality) === /^m(?!aj)/.test(b.quality);
 
 /** Every chord known so far, and what to show at any moment. Moves and spells chords for the chosen key. */
 export class Timeline {
@@ -39,8 +41,16 @@ export class Timeline {
   /** All chords as shown: neighbours that read the same are one. */
   get chords(): ChordView[] {
     if (this.#views) return this.#views;
-    const key = spellingKey(this.key), out: ChordView[] = [];
-    for (const e of this.#events) {
+    const key = spellingKey(this.key), out: ChordView[] = [], merged: ChordEvent[] = [];
+    this.#events.forEach((e, i) => {
+      const before = merged.at(-1), end = this.#events[i + 1]?.startSec ?? Infinity;
+      if (before && akin(before.label, e.label)) {
+        if (end - e.startSec < SETTLE_S) return;                                             // a passing 7th: keep the longer name
+        if (e.startSec - before.startSec < SETTLE_S) { merged[merged.length - 1] = { ...before, label: e.label }; return; }
+      }
+      merged.push(e);
+    });
+    for (const e of merged) {
       const label = transposeChord(e.label && { ...e.label, quality: toStandard(e.label.quality) }, this.#transpose), name = formatChord(label, key);
       if (name !== out.at(-1)?.name) out.push({ id: e.id, startSec: e.startSec, name, parts: label && chordParts(label, key) });
     }

@@ -1,8 +1,8 @@
 import type { BeatInBar } from '../analysis/rhythm.ts';
 
 export interface ChartChord { id: number; startSec: number; name: string }
-/** `again` marks a chord carried over from an earlier line and written once more. */
-export type Slot<C extends ChartChord = ChartChord> = ({ kind: 'chord'; again?: boolean } & C) | { kind: 'hold' } | { kind: 'blank' };
+/** `again` marks a chord carried over from an earlier line and written once more; `now` the one being heard. */
+export type Slot<C extends ChartChord = ChartChord> = ({ kind: 'chord'; again?: boolean; now?: boolean } & C) | { kind: 'hold' } | { kind: 'blank' };
 /** One beat. `lines` drawn above it: 1 for eighths, 2 for sixteenths. */
 export interface Cell<C extends ChartChord = ChartChord> { lines: 0 | 1 | 2; slots: Slot<C>[] }
 export interface Measure<C extends ChartChord = ChartChord> { bar: number; line: number; cells: Cell<C>[] }
@@ -29,6 +29,7 @@ export function layoutChart<C extends ChartChord>(beats: BeatInBar[], chords: C[
     out.push({ bar: first.bar, line, cells });
   }
   restate(out, beats, chords);
+  light(out, beats, heardSec);
   return out;
 }
 
@@ -47,6 +48,16 @@ function cellAt<C extends ChartChord>(beats: BeatInBar[], i: number, chords: C[]
   if (inside.every(({ at }) => at < ON_BEAT)) return { lines: 0, slots: slots(1, () => 0) };
   if (inside.every(({ at }) => at < ON_BEAT || (at >= HALF[0] && at <= HALF[1]))) return { lines: 1, slots: slots(2, (at) => (at < ON_BEAT ? 0 : 1)) };
   return { lines: 2, slots: slots(4, (at) => Math.round(at * 4)) };
+}
+
+/** Marks the last chord written at or before the moment being heard. */
+function light<C extends ChartChord>(measures: Measure<C>[], beats: BeatInBar[], heardSec: number): void {
+  let last: (Slot<C> & { kind: 'chord' }) | null = null;
+  for (const m of measures) {
+    const start = beats.find((b) => b.bar === m.bar)!.t;
+    for (const s of m.cells.flatMap((c) => c.slots)) if (s.kind === 'chord' && (s.again ? start : s.startSec) <= heardSec) last = s;
+  }
+  if (last) last.now = true;
 }
 
 /** Writes a held chord again where a line begins, so a long chord never leaves a line of dots. */

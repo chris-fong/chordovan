@@ -33,6 +33,11 @@ describe('bars', () => {
   });
   test('7/4 bars have seven beats, and the change shows', () => { const m = lay(beatsOf([[4, 4], [7, 4], [4, 4]]), chords([0, 'A'], [4, 'C#m'], [11, 'F#m'])); expect(m.map((q) => q.cells.length)).toEqual([4, 7, 4]); expect(draw(m[1])).toBe('C#m . . . . . .'); });
   test('a pickup is as short as it is, on its own line', () => { const m = lay(beatsOf([[4, 4], [4, 4], [4, 4]], 0, 1), chords([0, 'G'], [1, 'C'])); expect(m.map(draw)).toEqual(['G', 'C . . .', '. . . .']); expect(m.map((q) => q.line)).toEqual([0, 1, 1]); });
+  test('exactly one chord is lit: the one being heard, where it was last written', () => {
+    const beats = beatsOf(Array(6).fill([4, 4])), c = chords([0, 'C#m'], [6, 'F#'], [7, 'C#m'], [22, 'A']);
+    const lit = (sec: number) => lay(beats, c, sec).flatMap((m) => m.cells.flatMap((q, i) => q.slots.filter((s) => s.kind === 'chord' && s.now).map((s) => `${m.bar}.${i} ${s.kind === 'chord' && s.name}`)));
+    expect(lit(1)).toEqual(['1.0 C#m']); expect(lit(6.5)).toEqual(['2.2 F#']); expect(lit(7.5)).toEqual(['2.3 C#m']); expect(lit(10)).toEqual(['3.0 C#m']); expect(lit(19)).toEqual(['5.0 C#m']); expect(lit(23)).toEqual(['6.2 A']);
+  });
   test('what is not known yet is blank', () => expect(lay(beatsOf([[4, 4], [4, 4]]).slice(0, 6), chords([0, 'C'], [4, 'F']), 0, 5.5).map(draw)).toEqual(['C . . .', 'F .    ']));
   test('shows the line before the current one, then moves down', () => {
     const beats = beatsOf(Array(12).fill([4, 4])), at = (bar: number) => lay(beats, chords([0, 'C']), (bar - 1) * 4 + 1).map((m) => m.bar);

@@ -30,6 +30,15 @@ test('jazz chords show in standard form, and two that then look the same are one
   const t = new Timeline(); t.reset(1); t.add(1, [e(0, l(7, '13')), e(2, l(7, '9')), e(4, l(0))]);
   expect(names(t, 3)).toEqual([null, 'G7', 'C', null]); expect(t.at(3).current!.startSec).toBe(0);
 });
+test('a chord that settles into a fuller or plainer name of itself is one chord', () => {
+  const t = new Timeline(); t.reset(1); t.add(1, [e(0, l(6, 'm7')), e(0.4, l(6, 'min')), e(2, l(9)), e(4, l(9, '7')), e(4.5, l(4))]);
+  expect(t.chords.map((c) => [c.startSec, c.name])).toEqual([[0, 'F#m'], [2, 'A'], [4.5, 'E']]);
+});
+test('but a real change of type, or another bass, stays', () => {
+  const t = new Timeline(); t.reset(1); t.add(1, [e(0, l(0)), e(2, l(0, 'maj7')), e(4, l(0, '7')), e(6, l(0, 'maj', 4)), e(6.4, l(0)), e(8, l(0, 'min')), e(8.4, l(0))]);
+  expect(t.chords.map((c) => c.name)).toEqual(['C', 'Cmaj7', 'C7', 'C/E', 'C', 'Cm', 'C']);
+});
+test('the newest chord is not absorbed until it is known to be short', () => { const t = new Timeline(); t.reset(1); t.add(1, [e(0, l(9)), e(2, l(9, '7'))]); expect(t.chords.map((c) => c.name)).toEqual(['A', 'A7']); });
 test('spelled for the key, and moved with it', () => {
   const t = new Timeline(); t.reset(1); t.key = { signature: -1, key: { tonic: 5, mode: 'major' } }; t.add(1, [e(0, l(10)), e(2, l(5, 'maj', 9))]);
   expect(names(t, 1)).toEqual([null, 'Bb', 'F/A', null]);

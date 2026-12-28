@@ -59,16 +59,27 @@ export class Panel {
 
   mount(doc: Document, place: Place | null = null): void {
     this.#host.popover = 'manual';
-    // `all` first: the page's own rules for popovers or divs must not reach the host
-    this.#host.style.cssText = 'all: initial; position: fixed; inset: 0; width: 0; height: 0; margin: 0; padding: 0; border: 0; overflow: visible; background: none; display: block;';
+    // `all` first, and everything marked important: the page's own rules must not reach the host
+    const own = { all: 'initial', position: 'fixed', inset: '0', width: '0', height: '0', margin: '0', padding: '0', border: '0', overflow: 'visible', background: 'none', display: 'block', opacity: '1', visibility: 'visible' };
+    for (const [name, value] of Object.entries(own)) this.#host.style.setProperty(name, value, 'important');
     doc.documentElement.append(this.#host);
     this.#rise();
     doc.addEventListener('fullscreenchange', this.#rise);
     this.#drag = new Drag(this.#box, place, (p) => this.#on.moved(p));
   }
 
-  /** Puts the panel above everything, full-screen video included. */
-  readonly #rise = (): void => { try { if (this.#host.matches(':popover-open')) this.#host.hidePopover(); this.#host.showPopover(); } catch { /* already gone */ } };
+  /**
+   * Puts the panel above everything. In full screen the browser ignores clicks outside the full-screen element, so the
+   * panel moves inside it; a bare video cannot hold it, and there it can only be seen.
+   */
+  readonly #rise = (): void => {
+    const doc = this.#host.ownerDocument, full = doc.fullscreenElement, home = full && !full.matches('video, iframe, img, canvas') ? full : doc.documentElement;
+    try {
+      if (this.#host.matches(':popover-open')) this.#host.hidePopover();
+      if (this.#host.parentNode !== home) home.append(this.#host);
+      this.#host.showPopover();
+    } catch { /* already gone */ }
+  };
 
   unmount(): void {
     this.#drag?.end();
@@ -98,7 +109,7 @@ export class Panel {
     if (this.#state === 'listening' || this.#state === 'blocked' || this.#state === 'off') return;
     const measures = this.#view === 'chart' ? s.measures() : [], chart = measures.length > 0;
     this.#box.dataset.show = chart ? 'chart' : 'now';
-    if (chart) this.#chart.show(measures, s.moment.current?.id ?? null);
+    if (chart) this.#chart.show(measures);
     else { this.#now.chords(s.moment); this.#now.strip(s.strip, this.#still.matches); }
     const wants = this.#view === 'chart' && !chart && this.#state === 'playing' ? 'No steady beat' : (LABELS[this.#state] ?? '');
     if (this.#status.textContent !== wants) this.#status.textContent = wants;
