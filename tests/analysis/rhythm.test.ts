@@ -1,0 +1,85 @@
+import { describe, expect, test } from 'vitest';
+import { type Meter, RhythmTracker } from '../../src/analysis/rhythm.ts';
+import { type BarSpec, type Groove, groove } from '../groove.ts';
+import { chord, noise, SR } from '../synth.ts';
+
+const STEP = SR / 4, bars = (n: number, beats: number, unit: 4 | 8 = 4): BarSpec[] => Array(n).fill({ beats, unit });
+interface Reading { now: number; bpm: number | null; meter: string | null }
+const text = (m: Meter | null) => m && `${m.beats}/${m.unit}`;
+/** Plays a groove as the extension would, chords announced 1.3 s late, and notes what the tracker says every quarter second. */
+function listen(g: Groove, each?: (r: RhythmTracker, now: number) => void): { r: RhythmTracker; log: Reading[] } {
+  const r = new RhythmTracker(SR), log: Reading[] = []; let c = 0;
+  for (let at = 0; at + STEP <= g.audio.length; at += STEP) {
+    r.push(g.audio.subarray(at, at + STEP)); const now = (at + STEP) / SR;
+    while (c < g.changes.length && g.changes[c] + 1.3 <= now) r.noteChordChange(g.changes[c++], 1);
+    r.update(); log.push({ now, bpm: r.bpm, meter: text(r.meter) }); each?.(r, now);
+  }
+  return { r, log };
+}
+/** Share of true beats that the tracker, asked 2.5 s later, puts within `ms` of a whole beat. */
+function hits(g: Groove, ms: number, from = 6): number {
+  let ok = 0, n = 0, next = 0;
+  listen(g, (r, now) => { for (; next < g.beats.length && g.beats[next] + 2.5 <= now; next++) if (g.beats[next] >= from) { n++; ok += +r.beats.some((b) => Math.abs(b - g.beats[next]) <= ms / 1000); } });
+  return ok / n;
+}
+
+describe('tempo', () => {
+  test.each([60, 92, 120, 180])('%i BPM is right after 6 s', (bpm) => {
+    const { log } = listen(groove(bars(Math.ceil((14 * bpm) / 240), 4), bpm)), late = log.filter((l) => l.now > 7);
+    for (const l of late) expect(Math.abs(l.bpm! / bpm - 1), `${l.now} s: ${l.bpm}`).toBeLessThan(0.01);
+  });
+  test('follows a speed-up from 100 to 130', () => expect(hits(groove(bars(16, 4), (t) => Math.min(130, 100 + t)), 70)).toBeGreaterThanOrEqual(0.95));
+  test('follows a tempo that swings by 8%', () => expect(hits(groove(bars(16, 4), (t) => 110 * (1 + 0.08 * Math.sin((2 * Math.PI * t) / 10))), 70)).toBeGreaterThanOrEqual(0.9));
+  test('recovers from a jump, and says nothing wrong for long', () => {
+    const g = groove(bars(16, 4), (t) => (t < 14 ? 90 : 140)), jump = g.beats.find((b, i) => g.beats[i + 1] - b < 0.5)!, { log } = listen(g);
+    for (const l of log.filter((q) => q.now > jump + 6)) expect(Math.abs(l.bpm! / 140 - 1), `${l.now} s: ${l.bpm}`).toBeLessThan(0.02);
+    expect(log.filter((l) => l.now > 7 && l.bpm !== null && Math.abs(l.bpm / 90 - 1) > 0.03 && Math.abs(l.bpm / 140 - 1) > 0.03).length / 4).toBeLessThan(3.5);
+  });
+  test('a held pad and silence have no beat', () => {
+    const pad = chord([48, 60, 64, 67], 12, { decay: 1000, harmonics: 4 });
+    for (const audio of [pad, new Float32Array(SR * 8)]) { const { r } = listen({ audio, beats: [], downbeats: [], bars: [], changes: [] }); expect(r.bpm).toBeNull(); expect(r.meter).toBeNull(); expect(r.positionAt(5)).toBeNull(); }
+  });
+  test('steady hiss has no beat', () => { const { r } = listen({ audio: noise(12, 0.1), beats: [], downbeats: [], bars: [], changes: [] }); expect(r.bpm).toBeNull(); });
+});
+
+describe('time signature', () => {
+  test.each<[string, number, 4 | 8, number]>([['4/4', 4, 4, 100], ['3/4', 3, 4, 120], ['5/4', 5, 4, 120], ['7/4', 7, 4, 140], ['6/8', 6, 8, 70], ['9/8', 9, 8, 66], ['12/8', 12, 8, 66], ['7/8', 7, 8, 105]])('%s is found within 4 bars and kept', (name, beats, unit, bpm) => {
+    const g = groove(bars(12, beats, unit), bpm), { log } = listen(g), from = Math.max(g.downbeats[4], 6) + 1.8;
+    const wrong = log.filter((l) => l.now >= from && l.now < g.beats.at(-1)! && l.meter !== name);
+    expect(wrong.map((l) => `${l.now}: ${l.meter}`)).toEqual([]);
+  });
+  test('4/4 to 3/4 shows within 3 bars, without flicker', () => {
+    const g = groove([...bars(8, 4), ...bars(10, 3)], 120), { log } = listen(g), change = g.downbeats[8];
+    const after = log.filter((l) => l.now > change + 3 * 1.5 + 1.8); expect(after.every((l) => l.meter === '3/4'), after.map((l) => l.meter).join(' ')).toBe(true);
+    const names = log.filter((l) => l.now > 8).map((l) => l.meter); expect(names.filter((m, i) => i > 0 && m !== names[i - 1]).length).toBeLessThanOrEqual(2);
+  });
+  test('one odd bar does not change the signature', () => {
+    const { log } = listen(groove([...bars(7, 4), ...bars(1, 2), ...bars(8, 4)], 120)); expect(log.filter((l) => l.now > 9 && l.meter !== '4/4' && l.meter !== null)).toEqual([]);
+  });
+  test('four bars of 7/4 on one chord inside 4/4, as in Nyanyian Kemenangan', () => {
+    const g = groove([...bars(10, 4), ...bars(4, 7), ...bars(10, 4)], 152); g.changes = g.changes.filter((c) => c <= g.downbeats[10] + 0.01 || c >= g.downbeats[14] - 0.01);
+    const { r, log } = listen(g), first = g.downbeats[10], back = g.downbeats[14];
+    expect(log.some((l) => l.meter === '7/4' && l.now < g.downbeats[13] + 1.8)).toBe(true);
+    expect(log.filter((l) => l.now > back + 3 * 1.58 + 1.8).every((l) => l.meter === '4/4')).toBe(true);
+    for (let i = 10; i < 14; i++) { const p = r.positionAt(g.downbeats[i] + 0.01)!, q = r.positionAt(g.downbeats[i + 1] + 0.01)!; expect(Math.round(p.beat)).toBe(0); expect(q.bar - p.bar).toBe(1); }
+    expect(first).toBeGreaterThan(0);
+  });
+});
+
+describe('place in the bar', () => {
+  test('syncopated chords stay where they are, never pulled to a beat', () => {
+    const g = groove(bars(10, 4), 100), { r } = listen(g), beat = 0.6;
+    for (const b of [0, 0.5, 1, 1.5, 0.25, 1.75, 2.66]) { const p = r.positionAt(g.downbeats[7] + b * beat)!; const off = Math.abs(p.beat - b); expect(Math.min(off, 4 - off), `beat ${b}: ${p.beat}`).toBeLessThan(0.06); }
+  });
+  test('a pickup is bar 0', () => {
+    const g = groove(bars(10, 4), 100, { pickup: 1 }), { r } = listen(g);
+    expect(r.positionAt(g.beats[0] + 0.05)!.bar).toBe(0); expect(r.positionAt(g.downbeats[0] + 0.05)).toMatchObject({ bar: 1 }); expect(r.positionAt(g.downbeats[5] + 0.05)!.bar).toBe(6);
+  });
+  test('6/8 counts eighths', () => { const g = groove(bars(10, 6, 8), 70), { r } = listen(g), p = r.positionAt(g.downbeats[7] + (60 / 70) * 1.5)!; expect(Math.abs(p.beat - 4.5)).toBeLessThan(0.1); });
+  test('a reset starts again', () => { const g = groove(bars(8, 4), 120), { r } = listen(g); r.reset(); expect(r.bpm).toBeNull(); expect(r.beats).toEqual([]); });
+});
+test('costs at most 20 ms an update, however long it runs', () => {
+  const g = groove(bars(40, 4), 120), r = new RhythmTracker(SR), times: number[] = [];
+  for (let k = 0; k < 6; k++) for (let at = 0; at + STEP <= g.audio.length; at += STEP) { const t = performance.now(); r.push(g.audio.subarray(at, at + STEP)); r.update(); times.push(performance.now() - t); }
+  const last = times.slice(-300).sort((a, b) => a - b); expect(last[285]).toBeLessThan(20); expect(r.beats.length).toBeLessThan(400);
+}, 30_000);
