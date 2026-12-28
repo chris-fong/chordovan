@@ -67,4 +67,9 @@ test('a song that loops is known the second time round', () => {
   const lib = new Library(); let told = false; const { seen } = play(lib, [[A, 0, 120], [A, 0, 60]], { at: (t, l) => { if (!told && t >= 120) { told = true; l.split(); } } });
   expect(seen.find((q) => q.sec === 126)!.known).toBeGreaterThan(80); expect(lib.all.length).toBe(1);
 });
-test('a map from an older version is not used, and is replaced', () => { const lib = new Library(); play(lib, [[A, 0, 120]]); const [s] = lib.all; lib.songs.set(s.id, { ...s, version: MAP_VERSION - 1 }); expect(play(lib, [[A, 0, 120]]).seen.find((q) => q.sec === 20)!.known).toBeLessThan(4); expect(lib.all.filter((q) => q.version === MAP_VERSION).length).toBe(1); });
+test('a map from an older version is not used, and is replaced', () => { const lib = new Library(); play(lib, [[A, 0, 120]]); const [s] = lib.all; lib.songs.set(s.id, { ...s, version: 'an older build' }); expect(play(lib, [[A, 0, 120]]).seen.find((q) => q.sec === 20)!.known).toBeLessThan(4); expect(lib.all.filter((q) => q.version === MAP_VERSION).length).toBe(1); });
+test('a song read by other analysis code is not shown again but read anew', () => {
+  const lib = new Library(), old = { id: 'old', key: 'youtube:x', version: 'an older build', title: '', heardAt: 1, pieces: [] }; lib.songs.set('old', old);
+  const l = new Learner(lib.all, lib, () => 0); expect(l.named('youtube:x')).toBeNull(); expect(lib.all).toEqual([]);
+  l.add({ ...old, id: 'new', version: MAP_VERSION }); expect(l.named('youtube:x')?.id).toBe('new'); expect(new Learner(lib.all, lib, () => 0).named('youtube:x')?.id).toBe('new');
+});

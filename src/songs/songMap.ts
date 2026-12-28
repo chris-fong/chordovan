@@ -3,8 +3,9 @@ import { PRINT_HOP_S } from '../analysis/fingerprint.ts';
 import type { BeatInBar } from '../analysis/rhythm.ts';
 import type { ChordLabel } from '../analysis/types.ts';
 
-/** Raised when the analysis changes enough that older maps should be learned again. */
-export const MAP_VERSION = 3;
+declare const __ANALYSIS__: string | undefined;
+/** Which analysis made a map. The build fills in a mark of the analysis code itself, so any change to it makes older maps be read again. */
+export const MAP_VERSION: string = typeof __ANALYSIS__ === 'string' ? __ANALYSIS__ : 'source';
 const READ_EVERY_S = 0.5, AS_LONG = 1.2, SLIVER_S = 1, BACK_S = 30, AHEAD_S = 40, KNOWN_IDS = 1e6;
 
 export type Says = Pick<Reading, 'key' | 'bpm' | 'meter'>;
@@ -12,7 +13,7 @@ export type Says = Pick<Reading, 'key' | 'bpm' | 'meter'>;
 export interface Piece { from: number; to: number; prints: Uint32Array; chords: { startSec: number; label: ChordLabel | null }[]; beats: BeatInBar[]; readings: ({ t: number } & Says)[] }
 /** Everything known of a song: pieces in order, never overlapping. Second 0 is wherever the first listen began. */
 /** `key` is what a site calls the song, where it was read whole: then second 0 is the player's own. */
-export interface SongMap { id: string; key?: string; version: number; title: string; heardAt: number; pieces: Piece[] }
+export interface SongMap { id: string; key?: string; version: string; title: string; heardAt: number; pieces: Piece[] }
 
 /** Key, tempo and time signature between two moments, as changes only. `move` is added to the times. */
 export function readingsOf(source: { readingAt(sec: number): Says }, from: number, to: number, move = 0): Piece['readings'] {

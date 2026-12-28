@@ -10,7 +10,7 @@ function piece(from: number, to: number, root = 0, bpm = 120): Piece {
   const beats: BeatInBar[] = []; for (let i = 0, t = from; t < to; i++, t += 0.5) beats.push({ t, bar: 1 + Math.floor(i / 4), at: i % 4, beats: 4, unit: 4 });
   return { from, to, prints: new Uint32Array(Math.round((to - from) / PRINT_HOP_S)).fill(root + 1), chords: Array.from({ length: Math.ceil((to - from) / 2) }, (_, i) => ({ startSec: from + 2 * i, label: l((root + i) % 2 ? 7 : root) })), beats, readings: [{ t: from, key: G, bpm, meter: { beats: 4, unit: 4 } }] };
 }
-const song = (...p: Piece[]): SongMap => ({ id: 'a', version: 1, title: '', heardAt: 0, pieces: p }), spans = (s: SongMap) => s.pieces.map((p) => [p.from, p.to]);
+const song = (...p: Piece[]): SongMap => ({ id: 'a', version: '1', title: '', heardAt: 0, pieces: p }), spans = (s: SongMap) => s.pieces.map((p) => [p.from, p.to]);
 
 test('a longer listen takes the place of a shorter one inside it', () => expect(spans(addPiece(song(piece(20, 50)), piece(0, 100)))).toEqual([[0, 100]]));
 test('a short listen inside a long one adds nothing', () => { const s = song(piece(0, 100)), out = addPiece(s, piece(20, 50, 4)); expect(spans(out)).toEqual([[0, 100]]); expect(out.pieces[0].chords.every((c) => c.label!.root !== 4)).toBe(true); });

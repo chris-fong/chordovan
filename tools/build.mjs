@@ -1,5 +1,6 @@
 // Builds dist/, ready for "Load unpacked". Each script becomes one self-contained file.
-import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
@@ -10,10 +11,14 @@ const scripts = {
   delayProcessor: ['src/audio/delayProcessor.ts', 'es'], pageScript: ['src/extension/pageScript.ts', 'iife'],
   worker: ['src/extension/worker.ts', 'es'], netWorker: ['src/extension/netWorker.ts', 'es'], options: ['src/extension/options.ts', 'es'], youtubeTap: ['src/extension/youtubeTap.ts', 'iife'],
 };
+// Saved songs carry this mark; one made by other analysis code is read again
+const mark = createHash('sha256');
+for (const folder of ['src/analysis', 'src/songs']) for (const f of readdirSync(join(root, folder)).sort()) mark.update(f).update(readFileSync(join(root, folder, f)));
+const analysis = mark.digest('hex').slice(0, 12);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 await Promise.all(Object.entries(scripts).filter(([, [file]]) => existsSync(join(root, file))).map(([name, [file, format]]) => build({
-  root, configFile: false, logLevel: 'warn', publicDir: false,
+  root, configFile: false, logLevel: 'warn', publicDir: false, define: { __ANALYSIS__: JSON.stringify(analysis) },
   build: {
     outDir: out, emptyOutDir: false, minify: false, target: 'chrome116',
     lib: { entry: join(root, file), formats: [format], name: 'chordPanel', fileName: () => `${name}.js` },
