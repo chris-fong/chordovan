@@ -10,15 +10,15 @@
   --felt: #5b1a2b;        /* piano felt: ground */
   --rosewood: #8a3a4c;    /* edges, line track */
   --ivory: #f5ecdc;       /* chord */
-  --brass: #e6b660;       /* bass note, progress. Nothing else */
+  --brass: #e6b660;       /* bass note, place in the bar, progress. Nothing else */
   --rose: #dfbcbc;        /* secondary text */
   --ebony: #1d0910;       /* shadow, focus gap */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
   position: fixed; top: 0; left: 0; z-index: 10;
-  width: 300px; height: 176px;
+  width: 480px; max-width: calc(100vw - 32px); height: 196px;
   box-sizing: border-box; padding: 10px 10px 14px 18px;
-  display: grid; grid-template: 32px 1fr 18px / minmax(0, 1fr);
+  display: grid; grid-template: 32px 1fr 34px / minmax(0, 1fr);
   background: var(--felt); color: var(--ivory);
   border-radius: 14px;
   box-shadow: inset 0 0 0 1px var(--rosewood), 0 1px 2px rgb(29 9 16 / .35), 0 14px 36px rgb(29 9 16 / .38);
@@ -34,28 +34,36 @@
   transition: opacity 150ms var(--ease-out), scale 150ms var(--ease-out), visibility 0s 150ms; }
 
 .top { display: flex; align-items: center; justify-content: space-between; }
-.prev { color: var(--rose); font-size: 15px; letter-spacing: .005em; }
+/* Key, tempo, time signature */
+.info { display: flex; gap: 14px; color: var(--rose); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .close { all: unset; box-sizing: border-box; width: 32px; height: 32px; border-radius: 8px; cursor: pointer;
   display: grid; place-items: center; color: var(--rose); transition: scale 120ms var(--ease-out), color 120ms ease; }
 .close:active { scale: .94; }
 .close:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory); }
 @media (hover: hover) and (pointer: fine) { .close:hover { color: var(--ivory); } }
 
-/* The chord changes with no transition: it must land with the sound */
-.chord { align-self: center; display: flex; align-items: baseline; white-space: nowrap;
+/* Previous, current, next, next but one. Chords change with no transition: they must land with the sound */
+.row { display: grid; grid-template-columns: 66px minmax(0, 1fr) 96px 66px; gap: 9px; align-items: baseline; align-self: center; padding-right: 8px; }
+.chord { display: flex; align-items: baseline; white-space: nowrap;
   font-family: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, serif;
-  font-weight: 700; font-size: 76px; line-height: 1; letter-spacing: -.025em;
-  transition: opacity 150ms ease; }
-.chord .acc { margin: 0 -.05em 0 -.03em; font-weight: 400; }
-.chord sup .acc { margin: 0 -.12em 0 -.1em; }
+  font-weight: 700; font-size: 72px; line-height: 1; letter-spacing: -.025em; transition: opacity 150ms ease; }
+.near { color: var(--rose); letter-spacing: -.01em; }
+.prev, .after { font-size: 19px; opacity: .72; }
+.next { font-size: 30px; }
+.near .slash { background: currentColor; }
+.near .bass { color: inherit; }
+.acc { font-weight: 400; margin: 0 -.05em 0 -.03em; }
+.acc.flat { margin: 0 -.16em 0 -.2em; }
 .chord sup { font-size: .46em; line-height: 1; vertical-align: baseline; position: relative; top: -.78em;
   margin-left: .06em; letter-spacing: -.005em; }
 /* The signature: the bass sits below the chord, in brass, under a drawn slash */
 .slash { width: .07em; height: .98em; margin: 0 .1em 0 .2em; background: var(--brass); rotate: 22deg;
   align-self: center; translate: 0 .06em; border-radius: 1px; }
 .bass { color: var(--brass); font-size: .74em; position: relative; top: .16em; }
-.panel[data-state="paused"] .chord { opacity: .5; }
-.panel[data-state="message"] .chord { display: block; white-space: normal; font: 500 16px/22px system-ui, sans-serif; letter-spacing: 0; }
+.panel[data-state="paused"] .now { opacity: .5; }
+.panel[data-state="message"] .row { display: block; }
+.panel[data-state="message"] .near { display: none; }
+.panel[data-state="message"] .now { display: block; white-space: normal; font: 500 16px/22px system-ui, sans-serif; letter-spacing: 0; }
 
 .foot { color: var(--rose); position: relative; display: flex; align-items: center; }
 .track { display: none; width: 100%; margin-right: 8px; height: 3px; border-radius: 2px; background: var(--rosewood); overflow: hidden; }
@@ -71,6 +79,44 @@
 @media (prefers-contrast: more) {
   .panel { --felt: #22080f; --rose: #f5ecdc; box-shadow: inset 0 0 0 2px var(--ivory); }
 }
+
+/* View switch */
+.tools { display: flex; align-items: center; gap: 6px; }
+.view { position: relative; display: grid; grid-template-columns: 1fr 1fr; border-radius: 8px; background: var(--ebony); padding: 2px; }
+.view::before { content: ""; position: absolute; inset: 2px 50% 2px 2px; border-radius: 6px; background: var(--rosewood); transition: transform 160ms var(--ease-out); }
+.panel[data-view="chart"] .view::before { transform: translateX(100%); }
+.view button { all: unset; position: relative; box-sizing: border-box; height: 26px; padding: 0 12px; text-align: center; font-size: 13px; line-height: 26px; color: var(--rose); cursor: pointer; border-radius: 6px; }
+.view button[aria-pressed="true"] { color: var(--ivory); }
+.view button:focus-visible { box-shadow: 0 0 0 2px var(--ivory); }
+
+/* Chart view: two bars a line, a dot for each beat the chord is held, a line on top for chords inside one beat */
+.chart { display: none; align-self: center; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 8px; margin-right: 8px;
+  font: 700 21px/34px Charter, "Bitstream Charter", "Iowan Old Style", Georgia, serif; letter-spacing: -.01em; }
+.measure { display: flex; min-width: 0; align-items: stretch; height: 38px; padding: 0 8px; border-left: 1.5px solid var(--rose); color: var(--rose); }
+.measure:nth-child(even) { border-right: 1.5px solid var(--rose); }
+.beat { flex: 1 1 0; display: flex; justify-content: space-between; gap: 4px; padding-top: 3px; margin-right: 6px; white-space: nowrap; }
+.beat.split { flex-grow: 1.7; box-shadow: inset 0 1.5px var(--rose); }
+.beat.sixteenth { box-shadow: inset 0 1.5px var(--rose), inset 0 3.5px var(--felt), inset 0 5px var(--rose); }
+.beat i { font-style: normal; opacity: .6; }
+.beat sup { font-size: .6em; line-height: 1; position: relative; top: -.5em; vertical-align: baseline; }
+.beat .bass, .beat .cut { font-size: .82em; color: inherit; }
+.beat .on { color: var(--ivory); }
+.beat .on .bass, .beat .on .cut { color: var(--brass); }
+.panel[data-view="chart"][data-state="playing"] :is(.row, .bar), .panel[data-view="chart"][data-state="paused"] :is(.row, .bar) { display: none; }
+.panel[data-view="chart"]:is([data-state="playing"], [data-state="paused"]) .chart { display: grid; }
+.panel[data-view="chart"]:is([data-state="playing"], [data-state="paused"]) { grid-template-rows: 32px 1fr auto; }
+
+/* One bar. Marks sit where chords really change, never rounded to a beat */
+.bar { position: relative; width: 100%; height: 22px; margin-right: 8px; }
+.bar::before { content: ""; position: absolute; inset: 14px 0 auto; height: 1px; background: var(--rosewood); }
+.tick { position: absolute; top: 9px; width: 1px; height: 11px; background: var(--rose); opacity: .7; }
+.tick:first-of-type { top: 5px; height: 15px; opacity: 1; }
+.mark { position: absolute; top: 11px; width: 7px; height: 7px; margin-left: -3px; border-radius: 50%; background: var(--ivory); }
+.head { position: absolute; top: 2px; left: 0; width: 100%; height: 20px; pointer-events: none; }
+.head::before { content: ""; position: absolute; left: -1px; top: 0; width: 2px; height: 100%; border-radius: 1px; background: var(--brass); }
+.panel:is([data-state="rendering"], [data-state="message"]) .bar { display: none; }
+.status:empty { display: none; }
+.status { white-space: nowrap; margin-right: 8px; }
 
 /* ---------- Stand-in page and mockup controls: not part of the design ---------- */
 html { color-scheme: light dark; }
@@ -92,14 +138,16 @@ body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, sans-serif;
   <div class="line" style="width:35%"></div>
 </main>
 
-<section class="panel" data-state="playing" aria-label="Chords">
-  <div class="top"><span class="prev"></span>
+<section class="panel" data-state="playing" data-view="now" aria-label="Chords">
+  <div class="top"><span class="info"><span class="key"></span><span class="bpm"></span><span class="sig"></span></span>
+    <span class="tools"><span class="view" role="group" aria-label="View"><button data-to="now">Now</button><button data-to="chart">Chart</button></span>
     <button class="close" aria-label="Turn off chords">
       <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>
-    </button>
+    </button></span>
   </div>
-  <div class="chord"></div>
-  <div class="foot"><div class="track"><div class="fill"></div></div><span class="status" role="status"></span></div>
+  <div class="row"><div class="chord near prev"></div><div class="chord now"></div><div class="chord near next"></div><div class="chord near after"></div></div>
+  <div class="chart"></div>
+  <div class="foot"><div class="bar"></div><div class="track"><div class="fill"></div></div><span class="status" role="status"></span></div>
 </section>
 
 <nav class="controls" aria-label="Mockup controls"></nav>
@@ -107,71 +155,141 @@ body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, sans-serif;
 <script>
 {
   const $ = (s) => document.querySelector(s);
-  const panel = $('.panel'), chordEl = $('.chord'), prevEl = $('.prev'), statusEl = $('.status');
+  const panel = $('.panel'), now = $('.now'), slots = [$('.prev'), now, $('.next'), $('.after')], statusEl = $('.status'), bar = $('.bar');
 
-  // root, quality, bass
-  const DEMO = [['C','',''], ['G','','B'], ['A','m7',''], ['F','maj7',''], ['C','','E'], ['D','m7',''], ['G','sus4',''], ['G','7','']];
-  const WORST = [['F#','m7b5','C#'], ['Bb','maj7','Ab'], ['G#','m7b5','D#'], ['Eb','add9','Bb'], ['C','','F'], ['F#','sus4','C#']];
+  // Each song: key, tempo, beats in a bar, note value, and chords as [beat, root, quality, bass]
+  const SONGS = {
+    'Demo': { key: 'G major, 1\u266F', bpm: 92, beats: 4, unit: 4, loop: 16,
+      chords: [[0,'G','',''],[4,'G','','B'],[6,'C','',''],[8,'A','m7',''],[12,'D','sus4',''],[14,'D','7','']] },
+    'Syncopated': { key: 'A\u266D major, 4\u266D', bpm: 104, beats: 4, unit: 4, loop: 8,
+      chords: [[0,'Ab','maj7',''],[1.5,'G','m7',''],[2.5,'C','7','E'],[3.5,'F','m7',''],[4.75,'Eb','','G'],[5.5,'Db','maj7',''],[6.5,'Eb','sus4','']] },
+    '6/8': { key: 'D minor, 1\u266D', bpm: 63, beats: 6, unit: 8, loop: 12, chords: [[0,'D','m',''],[3,'A','7','C#'],[6,'Bb','',''],[9,'C','','E']] },
+    'Worst case': { key: 'F\u266F minor, 3\u266F', bpm: 184, beats: 7, unit: 8, loop: 28,
+      chords: [[0,'F#','m7b5','C#'],[7,'Bb','maj7','Ab'],[14,'G#','m7b5','D#'],[21,'Eb','add9','Bb']] },
+  };
 
   const glyph = (s) => s.replace(/#/g, '\u266F').replace(/b/g, '\u266D');
-  const plain = ([r, q, b]) => glyph(r) + (q.startsWith('add') ? q : glyph(q)) + (b ? '/' + glyph(b) : '');
+  const plain = ([, r, q, b]) => glyph(r) + (q.startsWith('add') ? q : glyph(q)) + (b ? '/' + glyph(b) : '');
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const put = (e, s) => { for (const ch of s.split(/([\u266F\u266D])/)) if (ch) e.append(/[\u266F\u266D]/.test(ch) ? el('span', ch === '\u266D' ? 'acc flat' : 'acc', ch) : ch); return e; };
 
-  const put = (e, s) => { for (const ch of s.split(/([\u266F\u266D])/)) if (ch) e.append(/[\u266F\u266D]/.test(ch) ? el('span', 'acc', ch) : ch); return e; };
-
-  function drawChord(c) {
-    const [r, q, b] = c, minor = /^m(?!aj)/.test(q), rest = minor ? q.slice(1) : q;
-    const parts = [put(el('span'), glyph(r) + (minor ? 'm' : ''))];
-    if (rest) parts.push(put(el('sup'), rest.startsWith('add') ? rest : glyph(rest)));
-    if (b) parts.push(el('span', 'slash'), put(el('span', 'bass'), glyph(b)));
-    chordEl.replaceChildren(...parts);
-    chordEl.setAttribute('aria-label', plain(c));
-    chordEl.style.fontSize = '';
-    const room = chordEl.clientWidth, need = chordEl.scrollWidth > chordEl.clientWidth ? chordEl.scrollWidth : 0;
-    if (need) chordEl.style.fontSize = Math.floor(76 * room / need) - 1 + 'px';
+  function draw(box, c) {
+    box.style.fontSize = ''; box.replaceChildren(); box.removeAttribute('aria-label');
+    if (!c) return;
+    const [, r, q, b] = c, minor = /^m(?!aj)/.test(q), rest = minor ? q.slice(1) : q;
+    box.append(put(el('span'), glyph(r) + (minor ? 'm' : '')));
+    if (rest) box.append(put(el('sup'), rest.startsWith('add') ? rest : glyph(rest)));
+    if (b) box.append(el('span', 'slash'), put(el('span', 'bass'), glyph(b)));
+    box.setAttribute('aria-label', plain(c));
+    if (box.scrollWidth > box.clientWidth) box.style.fontSize = Math.floor(parseFloat(getComputedStyle(box).fontSize) * box.clientWidth / box.scrollWidth) - 1 + 'px';
   }
 
-  let list = DEMO, i = 0, timer = 0;
-  function step() { prevEl.textContent = i ? plain(list[(i - 1) % list.length]) : ''; drawChord(list[i++ % list.length]); }
-  function run() { clearInterval(timer); step(); timer = setInterval(step, 1600); }
+  // Chart view. Written position goes to the nearest eighth or sixteenth so it can be read; the highlight still moves at the exact time.
+  const chart = $('.chart');
+  function write(c, on) {
+    const [, r, q, b] = c, e = el('span', on ? 'on' : ''), minor = /^m(?!aj)/.test(q), rest = minor ? q.slice(1) : q;
+    put(e, glyph(r) + (minor ? 'm' : ''));
+    if (rest) e.append(put(el('sup'), rest.startsWith('add') ? rest : glyph(rest)));
+    if (b) e.append(el('span', 'cut', '/'), put(el('span', 'bass'), glyph(b)));
+    return e;
+  }
+  function drawChart(currentBar, currentIndex, lap) {
+    const line = Math.max(0, Math.floor(currentBar / 2) - 1), out = [];
+    for (let m = line * 2; m < line * 2 + 6; m++) {
+      const box = el('div', 'measure'), l = Math.floor(m * song.beats / song.loop), from = m * song.beats - l * song.loop;
+      for (let k = 0; k < song.beats; k++) {
+        const here = song.chords.map((c, i) => [c, i]).filter(([c, i]) => c[0] >= from + k && c[0] < from + k + 1 && (known > 0 || l < lap || (l === lap && i <= currentIndex)));
+        const cell = el('div', 'beat'), frac = here.map(([c]) => c[0] - from - k), draw1 = ([c, i]) => write(c, l === lap && i === currentIndex);
+        if (!here.length) { if (known > 0 || m <= currentBar) cell.append(el('i', '', '\u00B7')); }
+        else if (here.length === 1 && frac[0] < .12) cell.append(draw1(here[0]));
+        else {
+          const eighth = frac.every((f) => f < .12 || (f > .38 && f < .7)), n = eighth ? 2 : 4;
+          cell.classList.add('split'); if (!eighth) cell.classList.add('sixteenth');
+          const at = Array(n).fill(null); here.forEach((h, j) => { at[eighth ? (frac[j] < .12 ? 0 : 1) : Math.min(3, Math.round(frac[j] * 4))] = h; });
+          at.forEach((h) => cell.append(h ? draw1(h) : el('i', '', '\u00B7')));
+        }
+        box.append(cell);
+      }
+      out.push(box);
+    }
+    chart.replaceChildren(...out);
+    for (const box of out) { const c = box.clientWidth; for (let f = 20; f >= 12 && box.scrollWidth > c; f--) box.style.fontSize = f + 'px'; }
+  }
+  function setView(v) {
+    panel.dataset.view = v; for (const b of document.querySelectorAll('.view button')) b.setAttribute('aria-pressed', b.dataset.to === v);
+    shown = ''; if (panel.dataset.state === 'paused') { last = 0; tick(performance.now()); cancelAnimationFrame(frame); }
+  }
+  for (const b of document.querySelectorAll('.view button')) b.addEventListener('click', () => setView(b.dataset.to));
 
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  let song = SONGS.Demo, pos = 0, last = 0, shown = '', barNo = -1, frame = 0, known = 2, head;
+  function tick(t) {
+    frame = requestAnimationFrame(tick);
+    pos += last ? (t - last) / 1000 * song.bpm * (song.unit === 8 ? 3 : 1) / 60 : 0; last = t;
+    const n = song.chords.length, b = pos % song.loop, lap = Math.floor(pos / song.loop);
+    const i = song.chords.findLastIndex((c) => c[0] <= b), at = (k) => song.chords[(k + n) % n];
+    if (shown !== lap + ':' + i) {
+      shown = lap + ':' + i;
+      [lap || i ? at(i - 1) : null, at(i), known > 0 ? at(i + 1) : null, known > 1 ? at(i + 2) : null].forEach((c, k) => draw(slots[k], c));
+    }
+    const nb = Math.floor(pos / song.beats);
+    if (panel.dataset.view === 'chart') { const id = nb + '|' + shown; if (chart.dataset.id !== id || !chart.childElementCount) { chart.dataset.id = id; drawChart(nb, i, lap); } }
+    const start = nb * song.beats % song.loop;
+    if (nb !== barNo) {
+      barNo = nb; head = el('div', 'head');
+      const at2 = (x) => (x / song.beats * 100) + '%';
+      const ticks = Array.from({ length: song.beats }, (_, k) => { const e = el('div', 'tick'); e.style.left = at2(k); return e; });
+      const marks = song.chords.filter((c) => c[0] >= start && c[0] < start + song.beats).map((c) => { const e = el('div', 'mark'); e.style.left = at2(c[0] - start); return e; });
+      bar.replaceChildren(...ticks, ...marks, head);
+    }
+    const inBar = pos % song.beats;
+    head.style.transform = `translateX(${(still.matches ? Math.floor(inBar) : inBar) / song.beats * 100}%)`;
+  }
+  const stop = () => { cancelAnimationFrame(frame); last = 0; };
+
+  let timer = 0;
+  function play(s, ahead) {
+    song = s; known = ahead; pos = 0; shown = ''; barNo = -1; panel.dataset.state = 'playing';
+    $('.key').textContent = s.key; $('.bpm').textContent = '\u2669 ' + s.bpm; $('.sig').textContent = s.beats + '/' + s.unit;
+    $('.bpm').textContent = (s.unit === 8 && s.beats === 6 ? '\u2669. ' : '\u2669 ') + s.bpm;
+    stop(); frame = requestAnimationFrame(tick);
+  }
   function setState(name) {
-    clearInterval(timer); clearTimeout(timer);
-    panel.classList.remove('closed');
-    statusEl.textContent = '';
-    if (name === 'Demo' || name === 'Worst case') { list = name === 'Demo' ? DEMO : WORST; i = 0; panel.dataset.state = 'playing'; run(); }
-    if (name === 'Rendering') { panel.dataset.state = 'playing'; void panel.offsetWidth; panel.dataset.state = 'rendering'; prevEl.textContent = ''; chordEl.replaceChildren(); statusEl.textContent = 'Rendering...'; list = DEMO; i = 0; timer = setTimeout(() => setState('Demo'), 2000); }
-    if (name === 'Paused') { panel.dataset.state = 'paused'; prevEl.textContent = 'C'; drawChord(['G', '', 'B']); statusEl.textContent = 'Paused'; }
-    if (name === 'No chord') { panel.dataset.state = 'playing'; prevEl.textContent = plain(['A', 'm7', '']); chordEl.style.fontSize = ''; chordEl.textContent = 'N.C.'; }
-    if (name === 'Slow') { panel.dataset.state = 'playing'; prevEl.textContent = 'C'; drawChord(['G', '', 'B']); statusEl.textContent = 'Falling behind'; }
-    if (name === 'Blocked') { panel.dataset.state = 'message'; prevEl.textContent = ''; chordEl.style.fontSize = ''; chordEl.textContent = "Can't capture audio from Spotify. Normal playback restored."; }
+    stop(); clearTimeout(timer); panel.classList.remove('closed'); statusEl.textContent = '';
+    if (SONGS[name]) play(SONGS[name], 2);
+    if (name === 'First listen, 2 s') play(SONGS.Demo, 0);
+    if (name === 'First listen, 4 s') play(SONGS.Demo, 1);
+    if (name === 'Rendering') { panel.dataset.state = 'playing'; void panel.offsetWidth; panel.dataset.state = 'rendering'; slots.forEach((e) => draw(e)); for (const e of document.querySelectorAll('.info span')) e.textContent = ''; statusEl.textContent = 'Rendering...'; timer = setTimeout(() => setState('Demo'), 2000); }
+    if (name === 'Paused' || name === 'Slow') { play(SONGS.Demo, 2); pos = 4.6; requestAnimationFrame(() => { if (name === 'Paused') stop(); }); statusEl.textContent = name === 'Paused' ? 'Paused' : 'Falling behind'; if (name === 'Paused') panel.dataset.state = 'paused'; }
+    if (name === 'No chord') { play(SONGS.Demo, 2); requestAnimationFrame(() => { stop(); slots.forEach((e) => draw(e)); now.textContent = 'N.C.'; }); }
+    if (name === 'Blocked') { panel.dataset.state = 'message'; for (const e of document.querySelectorAll('.info span')) e.textContent = ''; draw(now); now.textContent = "Can't capture audio from Spotify. Normal playback restored."; }
     for (const b of document.querySelectorAll('.controls button')) b.setAttribute('aria-pressed', b.textContent === name);
   }
-  for (const n of ['Demo', 'Worst case', 'Rendering', 'Paused', 'No chord', 'Slow', 'Blocked']) {
+  for (const n of ['Demo', 'Syncopated', '6/8', 'First listen, 2 s', 'First listen, 4 s', 'Worst case', 'Rendering', 'Paused', 'No chord', 'Slow', 'Blocked']) {
     const b = el('button', '', n); b.addEventListener('click', () => setState(n)); $('.controls').append(b);
   }
 
   // ---- Drag: 1:1 tracking, then momentum into a spring that can be grabbed mid-flight ----
   const M = 16, reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  const pos = { x: innerWidth - 300 - M, y: M }, vel = { x: 0, y: 0 };
-  const max = (a) => Math.max(M, (a === 'x' ? innerWidth - 300 : innerHeight - 176) - M);
+  const spot = { x: innerWidth - panel.offsetWidth - M, y: M }, vel = { x: 0, y: 0 };
+  const max = (a) => Math.max(M, (a === 'x' ? innerWidth - panel.offsetWidth : innerHeight - panel.offsetHeight) - M);
   const clamp = (v, a) => Math.min(max(a), Math.max(M, v));
   const band = (over, size) => (over * size * .55) / (size + .55 * Math.abs(over));
-  const soft = (v, a) => { const c = clamp(v, a); return c + band(v - c, a === 'x' ? 300 : 176); };
-  const place = () => { panel.style.translate = `${pos.x}px ${pos.y}px`; };
+  const soft = (v, a) => { const c = clamp(v, a); return c + band(v - c, a === 'x' ? panel.offsetWidth : panel.offsetHeight); };
+  const place = () => { panel.style.translate = `${spot.x}px ${spot.y}px`; };
   let raf = 0, drag = null;
 
   function settle(target, bounce) {
     cancelAnimationFrame(raf);
-    if (reduce.matches) { Object.assign(pos, target); place(); return; }
+    if (reduce.matches) { Object.assign(spot, target); place(); return; }
     const w = 2 * Math.PI / .4, z = bounce ? .8 : 1; let last = performance.now();
     const tick = (now) => {
       const dt = Math.min(.032, (now - last) / 1000); last = now;
       for (let n = 0; n < 4; n++) for (const a of ['x', 'y']) {
-        vel[a] += (w * w * (target[a] - pos[a]) - 2 * z * w * vel[a]) * dt / 4; pos[a] += vel[a] * dt / 4;
+        vel[a] += (w * w * (target[a] - spot[a]) - 2 * z * w * vel[a]) * dt / 4; spot[a] += vel[a] * dt / 4;
       }
-      const still = ['x', 'y'].every((a) => Math.abs(target[a] - pos[a]) < .3 && Math.abs(vel[a]) < 5);
-      if (still) Object.assign(pos, target); else raf = requestAnimationFrame(tick);
+      const still = ['x', 'y'].every((a) => Math.abs(target[a] - spot[a]) < .3 && Math.abs(vel[a]) < 5);
+      if (still) Object.assign(spot, target); else raf = requestAnimationFrame(tick);
       place();
     };
     raf = requestAnimationFrame(tick);
@@ -179,11 +297,11 @@ body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, sans-serif;
   panel.addEventListener('pointerdown', (e) => {
     if (drag || e.target.closest('button')) return;
     cancelAnimationFrame(raf); panel.setPointerCapture(e.pointerId); panel.classList.add('dragging');
-    drag = { id: e.pointerId, dx: e.clientX - pos.x, dy: e.clientY - pos.y, log: [[e.timeStamp, e.clientX, e.clientY]] };
+    drag = { id: e.pointerId, dx: e.clientX - spot.x, dy: e.clientY - spot.y, log: [[e.timeStamp, e.clientX, e.clientY]] };
   });
   panel.addEventListener('pointermove', (e) => {
     if (drag?.id !== e.pointerId) return;
-    pos.x = soft(e.clientX - drag.dx, 'x'); pos.y = soft(e.clientY - drag.dy, 'y'); place();
+    spot.x = soft(e.clientX - drag.dx, 'x'); spot.y = soft(e.clientY - drag.dy, 'y'); place();
     drag.log.push([e.timeStamp, e.clientX, e.clientY]);
     while (drag.log.length > 2 && e.timeStamp - drag.log[0][0] > 80) drag.log.shift();
   });
@@ -193,13 +311,13 @@ body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, sans-serif;
     vel.x = fresh ? (b[1] - a[1]) / dt : 0; vel.y = fresh ? (b[2] - a[2]) / dt : 0;
     drag = null; panel.classList.remove('dragging');
     const project = (v) => v / 1000 * .99 / .01;
-    settle({ x: clamp(pos.x + project(vel.x), 'x'), y: clamp(pos.y + project(vel.y), 'y') }, Math.hypot(vel.x, vel.y) > 400);
+    settle({ x: clamp(spot.x + project(vel.x), 'x'), y: clamp(spot.y + project(vel.y), 'y') }, Math.hypot(vel.x, vel.y) > 400);
   };
   panel.addEventListener('pointerup', drop); panel.addEventListener('pointercancel', drop);
-  addEventListener('resize', () => settle({ x: clamp(pos.x, 'x'), y: clamp(pos.y, 'y') }, false));
-  $('.close').addEventListener('click', () => { clearInterval(timer); panel.classList.add('closed'); });
+  addEventListener('resize', () => settle({ x: clamp(spot.x, 'x'), y: clamp(spot.y, 'y') }, false));
+  $('.close').addEventListener('click', () => { stop(); clearTimeout(timer); panel.classList.add('closed'); });
 
-  place(); setState('Demo');
+  place(); setView('now'); setState('Demo');
 }
 </script>
 </body>

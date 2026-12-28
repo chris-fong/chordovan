@@ -14,26 +14,30 @@
 
 ## Global Constraints
 
-- Playback delay is exactly 2.0 s on every site. No full-song scan. No switch for the delay.
+- **Execution:** built in the main session with one review at the end (Chris, 2026-12-28).
+- Playback delay is exactly 2.0 s on every site, unless Chris picks another value in the spec's open decision. Keep it as one named constant, `DELAY_S`. No full-song scan. No switch for the delay.
 - A chord must be ready 1.8 s after capture: update every 0.25 s, analysis p95 <= 0.35 s, look-ahead 1.2 s.
 - Audio never leaves the computer and is never stored. No analytics, no network requests at run time.
-- An uncertain slash is left out, never guessed.
+- An uncertain slash, tempo, time signature or key is left out, never guessed.
+- Chord times are never rounded to a beat. Only the Chart view's written position is.
 - Analysis failure or slowness must never interrupt sound.
 - Standard names shown: maj, min, 7, maj7, m7, sus2, sus4, add9, 6, dim, aug, m7b5, each with any slash bass.
 - P6 lives at `/Users/chris/Documents/NTHU_FILES/Academics/Semester_7/DSP_Lab/Final_Project/P6` and is read-only.
 - Model files are never committed. `tools/fetch_models.sh` downloads them and checks SHA-256. **Ask Chris before the first download.**
 - All paths below are relative to `/Users/chris/Documents/My_CodeBase/chord-extension`.
 - Skills while building: `superpowers:test-driven-development` for every task with tests, `superpowers:systematic-debugging` for any failure, `superpowers:verification-before-completion` before ticking a task off.
-- Skills for the panel (Task 14): `emil-design-eng`, `apple-design` and `animate` are the main rules; `gestures`, `break-ui`, `animation-performance` and `review-animations` support them. Values come from the spec's "Look and motion" section and `design/panel-mockup.html`.
+- Skills for the panel (Task 16): `emil-design-eng`, `apple-design` and `animate` are the main rules; `gestures`, `break-ui`, `animation-performance` and `review-animations` support them. Values come from the spec's "Look and motion" section and `design/panel-mockup.html`.
 - Commit messages end with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`. Never push.
 
 ## Review Focus
 
 1. Output device or sample rate changes (44.1, 48, 96 kHz, Bluetooth headset): chords stay correct, sound continues. Tested in Task 8.
 2. Toolbar button clicked twice, or on a second tab: turns off, or moves; never two copies of the sound. Tested in Task 7.
-3. Repeated fast skipping: no chord from before the skip ever appears. Tested in Task 14.
+3. Repeated fast skipping: no chord from before the skip ever appears. Tested in Task 16.
 4. Tab closed, navigated away, or computer slept: capture is released and a new click starts cleanly. Tested in Task 7.
 5. A three-hour mix: memory stays bounded. Tested in Task 13.
+
+6. Rubato or a tempo jump: the beat recovers, and no bar is drawn while it is lost. Tested in Task 14.
 
 ## File Structure
 
@@ -49,6 +53,8 @@
 | `src/analysis/cqt.ts` | Model input |
 | `src/analysis/chordSpace.ts`, `viterbi.ts` | Model output to chord sequence |
 | `src/analysis/bass.ts`, `slash.ts` | Bass reading and slash decision |
+| `src/analysis/onsets.ts`, `rhythm.ts` | Tempo, beats, time signature, position in the bar |
+| `src/analysis/keyTracker.ts` | Key over time |
 | `src/analysis/engine.ts` | Streams audio in, chord events out |
 | `src/model/lvcModel.ts` | onnxruntime wrapper |
 | `src/audio/delayLine.ts`, `delayProcessor.ts` | Pausable 2 s buffer and its audio worklet |
@@ -107,7 +113,7 @@ Pass, on both sites:
 
 **Interfaces:** Produces `models/chords_lvc.onnx`, and `docs/results/model-io.md` with the exact input/output names and shapes, and whether outputs are probabilities or raw scores. Tasks 3 and 11 rely on both.
 
-- [ ] **Step 1:** Ask Chris to approve the 9.4 MB download.
+- [x] **Step 1:** Ask Chris to approve the 9.4 MB download.
 - [ ] **Step 2: Write `tools/fetch_models.sh`.** It downloads to `models/` and deletes the file and exits 1 on a hash mismatch.
 
 | File | Source (pinned) | SHA-256 |
@@ -151,11 +157,12 @@ def test_streaming_never_reads_future_audio():
   - `features(x) -> ndarray[frames, 252]`: `abs(librosa.hybrid_cqt(x, sr=22050, hop_length=512, fmin=note_to_hz('F#0'), n_bins=288, bins_per_octave=36, tuning=None)).T[:, 18:270]`
   - `whole_song_labels(x)` and `stream_labels(x, window_s, lookahead_s)`, both `-> ndarray[frames, 2]` holding the most likely triad and bass index per frame. Streaming recomputes from the last `window_s` of audio every 0.25 s and keeps only frames older than `lookahead_s`.
   - `agreement(a, b) -> float`
+  - `one_network(path) -> path`: cuts the first of the five averaged networks into `models/chords_lvc_one.onnx`
 - [ ] **Step 5:** Run the tests. Expected: PASS.
-- [ ] **Step 6:** Measure every song with windows of 5, 10 and 20 s. Report triad and bass agreement per song and overall.
+- [ ] **Step 6:** Measure every song with a 5 s window, the only one that passed Test 2 with all five networks; add 10 s for the single network, which passed there too. Compare one network and five, with look-ahead of 1.2 s and 3.2 s (what a 4 s delay would allow). Report triad and bass agreement with the whole-song, five-network reading, per song and overall.
 - [ ] **Step 7: Judge.**
   - Overall agreement >= 97%: pass. It cannot then be more than 3 points worse than whole-song reading.
-  - Below 97%: disagreement does not prove it is worse. Chris labels the 5 tuning excerpts now (format in Task 15), and both versions are scored against them. Pass if streaming is at most 3 points worse.
+  - Below 97%: disagreement does not prove it is worse. Chris labels the 5 tuning excerpts now (format in Task 17), and both versions are scored against them. Pass if streaming is at most 3 points worse.
 - [ ] **Step 8:** Record results and the shortest passing `WINDOW_S` that also passed Task 2. Commit.
 
 ### Task 4: Decision point
@@ -165,7 +172,7 @@ def test_streaming_never_reads_future_audio():
 - [ ] **Step 1:** Write one table: test, result, pass or fail, consequence.
 - [ ] **Step 2: Stop. Chris decides whether to continue.**
 
-Tasks 5-15 assume the first model passed. With the second model, rewrite Tasks 10-12 first. With DSP only, drop Tasks 10-11 and extend P6's templates in Task 12.
+Tasks 5-17 assume the first model passed. With the second model, rewrite Tasks 10-12 first. With DSP only, drop Tasks 10-11 and extend P6's templates in Task 12.
 
 ---
 
@@ -450,7 +457,7 @@ export function refineFlatFive(q: Quality, root: number, chromaLin: Float32Array
 
   `BassReader`: 0.6 s Hann window, new frame every 0.1 s, steady peaks only, each candidate from 41 to 250 Hz scored by summing its first 4 harmonics weighted 0.8^(h-1). A candidate needs energy at its own frequency or in at least two harmonics.
 
-  `decideBass`: average the two readers. Show the slash only if both name the same note, it is not the root, the chord has lasted 0.4 s, and the average passes: at least 0.50 and 0.20 above the root for chord notes, the 2nd and the b7th; at least 0.65 and 0.35 above the root otherwise. Keep the thresholds as named constants; Task 15 tunes them.
+  `decideBass`: average the two readers. Show the slash only if both name the same note, it is not the root, the chord has lasted 0.4 s, and the average passes: at least 0.50 and 0.20 above the root for chord notes, the 2nd and the b7th; at least 0.65 and 0.35 above the root otherwise. Keep the thresholds as named constants; Task 17 tunes them.
 - [ ] **Step 4:** Run. Expected: PASS. Commit.
 
 ### Task 13: Streaming engine
@@ -479,25 +486,93 @@ export class ChordEngine {
   - Audio below -55 dBFS gives `null`, whatever the model says.
   - `reset()` during an `update()` discards that update's events.
   - Three simulated hours keep every internal buffer at or below its size after one minute.
-  - Real model: a synthesised C, G/B, Am, F progression with bass, 2 s per chord, gives those four names. If this fails while the scripted tests pass, record it and carry on: the synthetic sound may be unlike the model's training music. Task 15 decides.
+  - Real model: a synthesised C, G/B, Am, F progression with bass, 2 s per chord, gives those four names. If this fails while the scripted tests pass, record it and carry on: the synthetic sound may be unlike the model's training music. Task 17 decides.
 - [ ] **Step 2:** Run. Expected: FAIL.
 - [ ] **Step 3: Implement.** Each update decodes the whole window with Viterbi (switch penalty 30.0, the model authors' value), started from the state already committed at the window's first frame. It then commits only frames older than 1.2 s.
 - [ ] **Step 4:** Run. Expected: PASS. Commit.
 
-### Task 14: Worker, timing and panel
+### Task 14: Tempo, beats and time signature
 
-**Files:**
-- Create: `src/extension/{worker,scheduler,panel,panelDrag}.ts`, `src/extension/panel.css`, `src/extension/fonts/` (Charter Bold and its licence); modify `offscreen.ts`, `pageScript.ts`
-- Test: `tests/extension/{scheduler,panel}.test.ts`
+**Files:** Create `src/analysis/{onsets,rhythm}.ts`; modify `engine.ts`. Test: `tests/analysis/{onsets,rhythm}.test.ts`
 
 **Interfaces:**
-- Consumes: `ChordEngine`, `Resampler`, `DelayLine.playedFrames`, `Session.epoch`, `Msg`.
+- Consumes: `rfftMag`, `ChordEvent`, `BassReader` output.
+- Produces:
+
+```ts
+export interface Meter { beats: number; unit: 4 | 8 }                     // 3/4, 4/4, 5/4, 6/8, 7/8
+export interface BarPosition { bar: number; beat: number }                // beat is fractional, 0 = first beat
+export class OnsetCurve { constructor(sr: number); push(x: Float32Array): Float32Array }   // 100 values a second
+export class RhythmTracker {
+  constructor(sr: number);
+  push(x: Float32Array): void;
+  noteChordChange(sec: number, strength: number): void;
+  readonly bpm: number | null;            // null = not certain
+  readonly meter: Meter | null;
+  positionAt(sec: number): BarPosition | null;
+  reset(): void;
+}
+```
+
+- [ ] **Step 1: Write failing tests** on synthetic drums, bass and chords:
+  - Steady 60, 92, 120 and 180 BPM: within 1% after 6 s.
+  - 100 to 130 BPM over 30 s: 95% of beats within 70 ms.
+  - Tempo swinging by 8% every 10 s: 90% of beats within 70 ms.
+  - Jump from 90 to 140 BPM: right again within 6 s, and `positionAt` is null while lost.
+  - 4/4, 3/4, 6/8, 5/4 and 7/8 with a marked first beat: right within 4 bars.
+  - 4/4 changing to 3/4: right within 3 bars of the change, and no flicker between the two.
+  - One odd bar inside 4/4 does not change the signature.
+  - Four chords in two beats, at 0, 0.5, 1 and 1.5: `positionAt` is within 0.06 of each. Chords at 0.25 and 1.75 are not pulled to a beat.
+  - A held pad with no onsets, and silence: `bpm` and `meter` are null.
+  - Three simulated hours keep every buffer bounded.
+- [ ] **Step 2:** Run. Expected: FAIL.
+- [ ] **Step 3: Implement** as the spec's "Tempo and time signature" section describes: log-compressed spectral rise; a Fourier transform of the onset curve over 6 s, tempo from the phase change between frames; a Viterbi tracker over position in the bar, tempo and signature; linear interpolation between beats. Tempo range 50-210 BPM, preferring 70-160.
+- [ ] **Step 4:** Run. Expected: PASS. Check that rhythm adds at most 20 ms to each update. Commit.
+
+### Task 15: Key over time
+
+**Files:** Create `src/analysis/keyTracker.ts`; modify `engine.ts`. Test: `tests/analysis/keyTracker.test.ts`
+
+**Interfaces:**
+- Consumes: `Key`, `ChordLabel`, `ChromaFrame`.
+- Produces:
+
+```ts
+export interface KeyReading { signature: number; key: Key | null }        // signature: sharps positive, flats negative; key null = mode uncertain
+export class KeyTracker {
+  push(label: ChordLabel | null, durSec: number, chromaSum: Float32Array): void;
+  readonly current: KeyReading | null;
+  reset(): void;
+}
+export function formatKey(k: KeyReading): string;    // "G major, 1\u266F", "1\u266F", "C major"
+```
+
+- [ ] **Step 1: Write failing tests:**
+  - G, C, D, Em over 20 s gives signature 1.
+  - All 12 major and 12 minor keys, from I-IV-V-I and i-iv-V-i, give the right signature.
+  - C major moving up to D major changes within 12 s, once.
+  - One borrowed chord (Fm in C major) does not change the key.
+  - Am, F, C, G gives signature 0; if the mode is uncertain, `key` is null and the text shows only the signature.
+  - After the key becomes F major, A# is written Bb.
+- [ ] **Step 2:** Run. Expected: FAIL.
+- [ ] **Step 3: Implement** as a 24-state tracker with a switching cost, combining how well each chord fits a key with Task 5's profile correlation over the last 20 s. A change needs 8 s of evidence.
+- [ ] **Step 4:** Run. Expected: PASS. Commit.
+
+### Task 16: Worker, timing, panel and both views
+
+**Files:**
+- Create: `src/extension/{worker,scheduler,panel,nowView,chartView,chartLayout,panelDrag}.ts`, `src/extension/panel.css`, `src/extension/fonts/` (Charter Bold and its licence); modify `offscreen.ts`, `pageScript.ts`
+- Test: `tests/extension/{scheduler,panel,chartLayout}.test.ts`
+
+**Interfaces:**
+- Consumes: `RhythmTracker`, `KeyTracker`, `ChordEngine`, `Resampler`, `DelayLine.playedFrames`, `Session.epoch`, `Msg`.
 - Produces:
 
 ```ts
 export class Scheduler {        // releases each chord when its audio reaches the speakers
   add(epoch: number, e: ChordEvent): void;
   due(epoch: number, playedSec: number): ChordEvent[];
+  upcoming(epoch: number, playedSec: number, count: number): ChordEvent[];   // only what is already known
 }
 export class Panel {
   mount(doc: Document): void; showChord(c: ChordParts | null): void; showStatus(s: Status, site: string): void; unmount(): void;
@@ -510,10 +585,13 @@ export class Panel {
   - After 20 epoch changes in one second, `due` returns nothing from an earlier epoch.
   - A revision arriving after its chord was shown is due immediately.
   - Panel text: rendering is `Rendering...`; no harmony is `N.C.`; blocked is `Can't capture audio from <site>. Normal playback restored.`; slow is `Falling behind`.
-  - `showChord` moves the previous chord to the small slot.
+  - Now view: previous, current, next and next but one fill the four slots; unknown ones are blank, never guessed.
+  - Chart layout is a pure function from chords, beats and signature to cells: `C . . C/E`; chords at 0 and 0.5 in one beat share one line; chords at 0.25 or 0.75 get two lines; swung offbeats (0.6-0.7) are written as eighths; a chord held over a bar line shows dots in the next bar; a signature change starts a new bar with the right number of beats.
+  - The highlight changes at the chord's exact time, not its written position.
+  - Switching views keeps the current chord and place, and is remembered.
   - Jazz qualities are shown in standard form: G13 appears as `G7`.
   - A chord change starts no animation or transition: `chordElement.getAnimations()` is empty straight after `showChord`.
-  - The panel stays 300 x 176 px, and nothing overflows it, for `F#m7b5/C#`, `Bbmaj7/Ab`, `G#m7b5/D#`, `Ebadd9/Bb` and `N.C.`
+  - The panel stays 480 x 196 px in both views, no text goes below 12 px, and nothing overflows it, for `F#m7b5/C#`, `Bbmaj7/Ab`, `G#m7b5/D#`, `Ebadd9/Bb` and `N.C.`
   - The current chord has no live region, so screen readers are not flooded; status messages use `role="status"`.
   - Drag: the panel keeps its grab offset; grabbing it while it is still moving stops it where it is; it always comes to rest at least 16 px inside the window, including after a window resize.
   - With reduced motion, the panel moves to its resting place without a spring.
@@ -524,13 +602,13 @@ export class Panel {
 - [ ] **Step 7: Check in Chrome** on YouTube and Spotify, in light and dark page themes and in full screen: chords change with the sound; pausing freezes them; skipping shows `Rendering...`; blocking the worker for 5 s in DevTools leaves the sound unbroken.
 - [ ] **Step 8:** Commit.
 
-### Task 15: Accuracy on real songs
+### Task 17: Accuracy on real songs
 
 **Files:** Create `tools/{run_engine.ts,score.py,test_score.py,make_synthetic.py}`, `docs/results/stage-1-accuracy.md`
 
 **Interfaces:** Label files are CSV with the header `start_s,end_s,chord`, chords written as the panel shows them (`G/B`, `N.C.`).
 
-- [ ] **Step 1:** Chris labels 15 excerpts of about 60 s from 15 different songs: 5 in `audio/tuning/`, 10 in `audio/heldout/`, several with real slash chords.
+- [ ] **Step 1:** Chris labels 15 excerpts of about 60 s from 15 different songs: 5 in `audio/tuning/`, 10 in `audio/heldout/`, several with real slash chords. For each he also notes tempo, time signature and key. Include at least one tempo change, one signature change and one key change.
 - [ ] **Step 2: Write failing tests for `score.py`** on a hand-made pair of label files where the right answers are: root and major/minor 75%; shown slashes right 50%; real slashes found 100%. A file with no slashes reports `n/a`, not 0 or 100.
 - [ ] **Step 3:** Run. Expected: FAIL. Implement. Run. Expected: PASS.
 - [ ] **Step 4:** Write `make_synthetic.py`: mixes with bass, chords and noise drums covering all 23 qualities on 12 roots, and all 12 bass notes under C major and A minor. Score and report them by quality and bass interval. No target, because synthetic sound differs from real music.
@@ -542,6 +620,9 @@ export class Panel {
 | Root and major/minor correct, by time | 80% |
 | Shown slash chords that are right | 80% |
 | Real slash chords that are found | 60% |
+| Tempo within 4%, by excerpt | 80% |
+| Time signature right, by excerpt | 80% |
+| Key signature right, by excerpt | 80% |
 
 - [ ] **Step 7:** Play music for 30 minutes and count audio gaps. Target: 0.
 - [ ] **Step 8:** Write up the results, including misses and the most common mistakes. Commit. **Stop for Chris** before planning stages 2-5.

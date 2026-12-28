@@ -1,6 +1,6 @@
 # Chord extension: design
 
-Date: 2026-12-28. Status: approved by Chris 2026-12-28. No code exists yet.
+Date: 2026-12-28. Status: approved by Chris 2026-12-28. Rhythm, key display and the two chord views were requested by Chris later that day; their details below await his approval.
 
 Markers: **[Chris]** = decided by Chris. **[Call]** = my proposal, open to change. **[Test]** = unproven, must be tested first.
 
@@ -18,6 +18,10 @@ Why: Chord AI puts advanced chords behind a paywall and shows `G` when `G/B` is 
 - Works on browser music streaming sites such as YouTube and Spotify. **[Chris]**
 - Standard chord set by default; a switch adds jazz chords, labelled as possibly less accurate. **[Chris]**
 - Free, public, all analysis on the user's computer. **[Chris]**
+- Tempo and time signature, robust to both changing mid-song. **[Chris]**
+- Key signature, following key changes. **[Chris]**
+- Chord timing is never rounded to the beat, so syncopated chords stay where they are played. **[Chris]**
+- Two chord views with a toggle: Now and Chart. **[Chris]**
 
 ### Non-goals
 
@@ -44,34 +48,47 @@ Why: Chord AI puts advanced chords behind a paywall and shows `G` when `G/B` is 
 
 Clicking the toolbar button starts it on the current tab. A small draggable panel appears on the page. **[Call]** On-page panel, because it works in both Chrome and Firefox.
 
-First listen:
+**Now view:** previous chord (smallest, dimmed), current chord (large, in colour), next chord (medium, dimmed), next but one (smallest, dimmed). Below it, one bar with a tick per beat, a dot where each chord really changes, and a moving line.
 
-    +--------------------------------------+
-    |  Am7      [ G/B ]                    |
-    |  Jazz chords (o  )  may be less      |
-    |                     accurate         |
-    +--------------------------------------+
+    +--------------------------------------------------+
+    | G major, 1#    q 92    4/4      [Now|Chart]   x  |
+    |                                                  |
+    | G       G/B                 C           Am7      |
+    | o----:----|----:----o----:----|----:----         |
+    +--------------------------------------------------+
 
-Replay of a saved song:
+**Chart view:** bars in the style of hymnals and guitar tabs. A dot is a held beat. A line above groups chords inside one beat: one line for eighths, two for sixteenths.
 
-    +--------------------------------------+
-    |  Am7   [ G/B ]   Cmaj7   F   C/E     |
-    |  ----------^-----------------------  |
-    |  1:12                          3:48  |
-    +--------------------------------------+
+    | G  .  .  .  | G/B .  C  .  |
+    | Am7 .  .  . | Dsus4 . D7 . |
+                    ____
+    | C  .  .  Am G | F  .  .  . |
+
+- Written positions go to the nearest eighth or sixteenth so the chart can be read. The highlight still moves at the exact time.
+- On a first listen the chart writes itself as the song plays. It needs no preview.
+- The chosen view is remembered.
 
 States:
 
 | State | Panel shows |
 |---|---|
 | Start, or after a skip | "Rendering..." for about 2 s, no sound |
-| Playing | Current chord large, previous chord small. Next chord only where the chart is already saved |
+| Playing | The chosen view, key, tempo and time signature |
 | No harmony (drums, speech, silence) | `N.C.` |
+| Tempo, time signature or key not certain | That item is left blank, not guessed. With no beat, the Now view hides the bar and the Chart view asks for a steady beat |
 | Paused | Chord frozen |
 | Audio cannot be captured | Plain message naming the site; normal playback restored |
 | Computer too slow | "Falling behind", chords may be late; sound never stutters |
 
-First listens have no useful preview of the next chord: analysis uses about 1.8 s of the 2 s delay (section 6).
+**Open decision: the delay.** Analysis uses about 1.8 s of it, so the rest is all the Now view can show ahead on a first listen. Replays show everything at any delay.
+
+| Delay | Ahead on first listen | Now view shows |
+|---|---|---|
+| 2 s (current) | 0.2 s | Next chords blank until a replay |
+| 4 s | 2.2 s | Usually the next chord |
+| 6 s | 4.2 s | Usually the next two |
+
+A video's picture runs ahead of the sound by the full delay, and every skip waits that long.
 
 Known effects of the delay: a video's picture runs 2 s ahead of its sound, and the site's volume control responds 2 s late. Turning the extension off restores normal playback at once. There is no separate switch for the delay.
 
@@ -86,9 +103,9 @@ Working reference: `design/panel-mockup.html`. Main rules, chosen by Chris: `emi
 | Felt | `#5b1a2b` | Panel |
 | Rosewood | `#8a3a4c` | Edge, progress track |
 | Ivory | `#f5ecdc` | Chord |
-| Brass | `#e6b660` | Slash and bass note, progress line. Nothing else |
+| Brass | `#e6b660` | Slash and bass note, place in the bar, progress line. Nothing else |
 | Rose | `#dfbcbc` | Previous chord, status |
-| Ebony | `#1d0910` | Shadow |
+| Ebony | `#1d0910` | Shadow, view switch |
 
 - **Signature:** the bass note sits lower than the chord, in brass, after a drawn slash. It is the one thing this extension shows that others miss.
 - **Type:** chords in bold Charter, like engraved sheet music, with real sharp and flat signs. Everything else in the system font.
@@ -96,7 +113,8 @@ Working reference: `design/panel-mockup.html`. Main rules, chosen by Chris: `emi
 - The panel opens from the toolbar corner in 200 ms and closes the same way in 150 ms.
 - "Rendering..." shows a line that fills in exactly 2 s, because that is the real wait.
 - Dragging follows the pointer exactly, carries momentum, resists at the edges, and can be caught mid-movement.
-- The panel never changes size. Long chords shrink to fit.
+- The panel is 480 x 196 px in both views and never changes size. Long chords shrink to fit.
+- The view switch slides in 160 ms. The views themselves swap at once.
 - Solid, not see-through: a blur over moving video hurts legibility and uses the graphics power the chord model needs.
 - Reduced motion removes scaling and springs but keeps fades and the progress line. High contrast is supported.
 
@@ -187,9 +205,30 @@ Ported from P6 (`Final_Project/P6/code/chordcore.py`, `online.py`) to TypeScript
 
 Low E and F are 2.45 Hz apart, so separating them needs roughly 1/2.45 = 0.4 s of sound. This is why bass gets a longer window than chord changes.
 
+### Tempo and time signature
+
+Built from our own DSP. **[Call]**
+
+1. Note onsets come from the frame-to-frame rise in the spectrum.
+2. A second Fourier transform over about 6 s of onsets gives the local pulse. Its **instantaneous frequency**, from the phase change between frames (ASAS Lec 3, `f = change in phase / 2 pi T`), is the tempo at that moment. This follows speeding up and slowing down instead of assuming one tempo. The published method is Predominant Local Pulse (Grosche and Mueller), which has also been run in real time.
+3. A tracker follows position in the bar and tempo together. It may drift, or jump when the evidence is strong.
+4. Time signatures: 3/4, 4/4, 5/4, 6/8 and 7/8. Chord changes, bass notes and low drums mark the first beat. A new signature needs two consistent bars before it is shown, and the affected bars are then corrected.
+5. Between beats, time is found by **linear interpolation** (ASAS Lec 3), so a chord can sit at any fraction of a beat.
+
+Known limits: half and double tempo can be confused; free-time passages show no tempo; a signature change is always recognised a bar or two late.
+
+Fallback if targets are missed: BeatNet, a small network built for live beat and metre tracking. Its weights' licence is not confirmed.
+
+### Key
+
+- A tracker over 24 keys, fed by the recognised chords and pitch content of about the last 20 s.
+- A change needs about 8 s of consistent evidence, so one borrowed chord does not flip it.
+- Shown as `G major, 1#`. Relative keys (G major and E minor) share a signature and are easily confused, so when only the signature is certain, only `1#` is shown.
+- It also decides sharp or flat spelling. Chords already shown are not respelled; the saved chart is.
+
 ### Saved charts
 
-- Stored in the browser: song ID, title, chord names with start and end times, engine version. No audio.
+- Stored in the browser: song ID, title, chord names with start and end times, beats, time signatures, keys, engine version. No audio.
 - Saving needs the song's identity and position. Supported at launch: YouTube, YouTube Music, Spotify. **[Call]** Other sites get live chords without saving.
 - Skipped parts stay blank and fill in on a later listen.
 - An engine update marks old charts for re-analysis on the next play.
@@ -243,7 +282,11 @@ Release targets on the held-back songs **[Call]**, to be revisited after Stage 0
 | Shown slash chords that are right | 80% |
 | Real slash chords that are found | 60% |
 
-Jazz chords are reported but have no target.
+| Tempo within 4%, by excerpt (half or double counted as wrong, but reported) | 80% |
+| Time signature right, by excerpt | 80% |
+| Key signature right, by excerpt | 80% |
+
+Jazz chords are reported but have no target. Excerpts should include a tempo change, a signature change and a key change.
 
 Other checks: a 30-minute run without audio gaps; pause, seek, next track, tab close and sleep.
 
