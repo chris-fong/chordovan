@@ -1,0 +1,88 @@
+{
+ "tuned": {
+  "cents": 0.0,
+  "input": {
+   "file": "model-tuned-input.bin",
+   "dtype": "<f4",
+   "shape": [
+    88200
+   ]
+  },
+  "cqt": {
+   "file": "model-tuned-cqt.bin",
+   "dtype": "<f4",
+   "shape": [
+    173,
+    252
+   ]
+  },
+  "heads": {
+   "triad": {
+    "file": "model-tuned-triad.bin",
+    "dtype": "<f4",
+    "shape": [
+     173,
+     73
+    ]
+   },
+   "bass": {
+    "file": "model-tuned-bass.bin",
+    "dtype": "<f4",
+    "shape": [
+     173,
+     13
+    ]
+   },
+   "seventh": {
+    "file": "model-tuned-seventh.bin",
+    "dtype": "<f4",
+    "shape": [
+     173,
+     4
+    ]
+   },
+   "ninth": {
+    "file": "model-tuned-ninth.bin",
+    "dtype": "<f4",
+    "shape": [
+     173,
+     4
+    ]
+   },
+   "eleventh": {
+    "file": "model-tuned-eleventh.bin",
+    "dtype": "<f4",
+    "shape": [
+     173,
+     3
+    ]
+   },
+   "thirteenth": {
+    "file": "model-tuned-thirteenth.bin",
+    "dtype": "<f4",
+    "shape": [
+     173,
+     3
+    ]
+   }
+  }
+ },
+ "sharp": {
+  "cents": 30.0,
+  "input": {
+   "file": "model-sharp-input.bin",
+   "dtype": "<f4",
+   "shape": [
+    88200
+   ]
+  },
+  "cqt": {
+   "file": "model-sharp-cqt.bin",
+   "dtype": "<f4",
+   "shape": [
+    173,
+    252
+   ]
+  }
+ }
+}
