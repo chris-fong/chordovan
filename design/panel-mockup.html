@@ -69,7 +69,7 @@
 .track { display: none; width: 100%; margin-right: 8px; height: 3px; border-radius: 2px; background: var(--rosewood); overflow: hidden; }
 .fill { height: 100%; background: var(--brass); transform-origin: left; transform: scaleX(0); }
 .panel[data-state="rendering"] .track { display: block; }
-.panel[data-state="rendering"] .fill { animation: fill 2s linear forwards; }   /* the wait really is 2 s */
+.panel[data-state="rendering"] .fill { animation: fill 4s linear forwards; }   /* the wait really is 4 s */
 @keyframes fill { to { transform: scaleX(1); } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -257,15 +257,14 @@ body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, sans-serif;
   function setState(name) {
     stop(); clearTimeout(timer); panel.classList.remove('closed'); statusEl.textContent = '';
     if (SONGS[name]) play(SONGS[name], 2);
-    if (name === 'First listen, 2 s') play(SONGS.Demo, 0);
-    if (name === 'First listen, 4 s') play(SONGS.Demo, 1);
-    if (name === 'Rendering') { panel.dataset.state = 'playing'; void panel.offsetWidth; panel.dataset.state = 'rendering'; slots.forEach((e) => draw(e)); for (const e of document.querySelectorAll('.info span')) e.textContent = ''; statusEl.textContent = 'Rendering...'; timer = setTimeout(() => setState('Demo'), 2000); }
+    if (name === 'First listen') play(SONGS.Demo, 1);
+    if (name === 'Rendering') { panel.dataset.state = 'playing'; void panel.offsetWidth; panel.dataset.state = 'rendering'; slots.forEach((e) => draw(e)); for (const e of document.querySelectorAll('.info span')) e.textContent = ''; statusEl.textContent = 'Rendering...'; timer = setTimeout(() => setState('Demo'), 4000); }
     if (name === 'Paused' || name === 'Slow') { play(SONGS.Demo, 2); pos = 4.6; requestAnimationFrame(() => { if (name === 'Paused') stop(); }); statusEl.textContent = name === 'Paused' ? 'Paused' : 'Falling behind'; if (name === 'Paused') panel.dataset.state = 'paused'; }
     if (name === 'No chord') { play(SONGS.Demo, 2); requestAnimationFrame(() => { stop(); slots.forEach((e) => draw(e)); now.textContent = 'N.C.'; }); }
     if (name === 'Blocked') { panel.dataset.state = 'message'; for (const e of document.querySelectorAll('.info span')) e.textContent = ''; draw(now); now.textContent = "Can't capture audio from Spotify. Normal playback restored."; }
     for (const b of document.querySelectorAll('.controls button')) b.setAttribute('aria-pressed', b.textContent === name);
   }
-  for (const n of ['Demo', 'Syncopated', '6/8', 'First listen, 2 s', 'First listen, 4 s', 'Worst case', 'Rendering', 'Paused', 'No chord', 'Slow', 'Blocked']) {
+  for (const n of ['Demo', 'Syncopated', '6/8', 'First listen', 'Worst case', 'Rendering', 'Paused', 'No chord', 'Slow', 'Blocked']) {
     const b = el('button', '', n); b.addEventListener('click', () => setState(n)); $('.controls').append(b);
   }
 

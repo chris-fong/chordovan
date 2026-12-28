@@ -13,7 +13,7 @@ Why: Chord AI puts advanced chords behind a paywall and shows `G` when `G/B` is 
 ## 2. Goals
 
 - Correct slash chords: `G/B`, not `G`. **[Chris]**
-- Chords appear on time on the first listen, using a 2 s buffered playback on every site. **[Chris]**
+- Chords appear on time on the first listen, using a 4 s buffered playback on every site. **[Chris]**
 - Charts are saved per song, so a replay shows a synced timeline with upcoming chords. **[Chris]**
 - Works on browser music streaming sites such as YouTube and Spotify. **[Chris]**
 - Standard chord set by default; a switch adds jazz chords, labelled as possibly less accurate. **[Chris]**
@@ -72,7 +72,7 @@ States:
 
 | State | Panel shows |
 |---|---|
-| Start, or after a skip | "Rendering..." for about 2 s, no sound |
+| Start, or after a skip | "Rendering..." for about 4 s, no sound |
 | Playing | The chosen view, key, tempo and time signature |
 | No harmony (drums, speech, silence) | `N.C.` |
 | Tempo, time signature or key not certain | That item is left blank, not guessed. With no beat, the Now view hides the bar and the Chart view asks for a steady beat |
@@ -80,17 +80,9 @@ States:
 | Audio cannot be captured | Plain message naming the site; normal playback restored |
 | Computer too slow | "Falling behind", chords may be late; sound never stutters |
 
-**Open decision: the delay.** Analysis uses about 1.8 s of it, so the rest is all the Now view can show ahead on a first listen. Replays show everything at any delay.
+**The delay is 4 s. [Chris, 2026-12-28, was 2 s]** Analysis uses about 1.8 s of it. The other 2.2 s lets the Now view usually show the next chord on a first listen. The next but one appears only when chords change quickly, or on a replay.
 
-| Delay | Ahead on first listen | Now view shows |
-|---|---|---|
-| 2 s (current) | 0.2 s | Next chords blank until a replay |
-| 4 s | 2.2 s | Usually the next chord |
-| 6 s | 4.2 s | Usually the next two |
-
-A video's picture runs ahead of the sound by the full delay, and every skip waits that long.
-
-Known effects of the delay: a video's picture runs 2 s ahead of its sound, and the site's volume control responds 2 s late. Turning the extension off restores normal playback at once. There is no separate switch for the delay.
+Known effects of the delay: a video's picture runs 4 s ahead of its sound, and the site's volume control responds 4 s late. Turning the extension off restores normal playback at once. There is no separate switch for the delay.
 
 The delay also applies on replays. **[Call]** One consistent behaviour, following "every site".
 
@@ -111,7 +103,7 @@ Working reference: `design/panel-mockup.html`. Main rules, chosen by Chris: `emi
 - **Type:** chords in bold Charter, like engraved sheet music, with real sharp and flat signs. Everything else in the system font.
 - **Chord changes are never animated.** They happen every second or two and must land exactly with the sound.
 - The panel opens from the toolbar corner in 200 ms and closes the same way in 150 ms.
-- "Rendering..." shows a line that fills in exactly 2 s, because that is the real wait.
+- "Rendering..." shows a line that fills in exactly 4 s, because that is the real wait.
 - Dragging follows the pointer exactly, carries momentum, resists at the edges, and can be caught mid-movement.
 - The panel is 480 x 196 px in both views and never changes size. Long chords shrink to fit.
 - The view switch slides in 160 ms. The views themselves swap at once.
@@ -149,7 +141,7 @@ Revised 2026-12-28 after approval: the model's source shows its raw outputs cove
 
 ## 6. How it works
 
-    tab audio -> capture -> 2 s buffer -> speakers
+    tab audio -> capture -> 4 s buffer -> speakers
                     |
                     +-> 22.05 kHz mono -> tuning estimate
                                              |
@@ -168,13 +160,13 @@ Revised 2026-12-28 after approval: the model's source shows its raw outputs cove
 
 ### Buffer
 
-- A ring buffer, not a fixed delay, because pausing must freeze it. Otherwise 2 s of music would play after pause and be lost on resume.
+- A ring buffer, not a fixed delay, because pausing must freeze it. Otherwise 4 s of music would play after pause and be lost on resume.
 - Pause: fade out quickly, freeze. Resume: continue from the same sample. Skip or seek: empty and refill.
-- On sites where the extension cannot see pause and seek, the last 2 s play out after a pause.
+- On sites where the extension cannot see pause and seek, the last 4 s play out after a pause.
 
 ### Timing budget
 
-Every chord must be ready 1.8 s after it is heard by the extension, leaving 0.2 s spare.
+Every chord must be ready 1.8 s after it is heard by the extension, which leaves 2.2 s of preview.
 
 | Part | Limit |
 |---|---|

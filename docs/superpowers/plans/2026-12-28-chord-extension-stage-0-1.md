@@ -4,7 +4,7 @@
 
 **Goal:** Prove the three risky assumptions, then build a Chrome extension that shows live chords with slash bass, on time, for any tab.
 
-**Architecture:** The tab's audio is captured into an offscreen page, held in a 2 s ring buffer, then played. A worker analyses the same audio with a pretrained chord model plus DSP ported from P6, and sends timed chord names to a panel on the page. Analysis code never imports browser APIs.
+**Architecture:** The tab's audio is captured into an offscreen page, held in a 4 s ring buffer, then played. A worker analyses the same audio with a pretrained chord model plus DSP ported from P6, and sends timed chord names to a panel on the page. Analysis code never imports browser APIs.
 
 **Tech Stack:** TypeScript 7.1, Vite 8.4, Vitest 5.1, onnxruntime-web 1.31.1, Manifest V3 (Chrome 116+). Python 3.13 with librosa and onnxruntime for test data only.
 
@@ -15,7 +15,7 @@
 ## Global Constraints
 
 - **Execution:** built in the main session with one review at the end (Chris, 2026-12-28).
-- Playback delay is exactly 2.0 s on every site, unless Chris picks another value in the spec's open decision. Keep it as one named constant, `DELAY_S`. No full-song scan. No switch for the delay.
+- Playback delay is exactly 4.0 s on every site (Chris, 2026-12-28; Task 1 was run at 2.0 s). Keep it as one named constant, `DELAY_S`. No full-song scan. No switch for the delay.
 - A chord must be ready 1.8 s after capture: update every 0.25 s, analysis p95 <= 0.35 s, look-ahead 1.2 s.
 - Audio never leaves the computer and is never stored. No analytics, no network requests at run time.
 - An uncertain slash, tempo, time signature or key is left out, never guessed.
@@ -57,7 +57,7 @@
 | `src/analysis/keyTracker.ts` | Key over time |
 | `src/analysis/engine.ts` | Streams audio in, chord events out |
 | `src/model/lvcModel.ts` | onnxruntime wrapper |
-| `src/audio/delayLine.ts`, `delayProcessor.ts` | Pausable 2 s buffer and its audio worklet |
+| `src/audio/delayLine.ts`, `delayProcessor.ts` | Pausable 4 s buffer and its audio worklet |
 | `src/extension/` | Background, offscreen page, worker, page script, panel, messages |
 
 ---
@@ -159,7 +159,7 @@ def test_streaming_never_reads_future_audio():
   - `agreement(a, b) -> float`
   - `one_network(path) -> path`: cuts the first of the five averaged networks into `models/chords_lvc_one.onnx`
 - [ ] **Step 5:** Run the tests. Expected: PASS.
-- [ ] **Step 6:** Measure every song with a 5 s window, the only one that passed Test 2 with all five networks; add 10 s for the single network, which passed there too. Compare one network and five, with look-ahead of 1.2 s and 3.2 s (what a 4 s delay would allow). Report triad and bass agreement with the whole-song, five-network reading, per song and overall.
+- [ ] **Step 6:** Measure every song with a 5 s window, the only one that passed Test 2 with all five networks; add 10 s for the single network, which passed there too. Compare one network and five, with look-ahead of 1.2 s and 2.2 s (the longer one would cut the preview to 1.2 s). Report triad and bass agreement with the whole-song, five-network reading, per song and overall.
 - [ ] **Step 7: Judge.**
   - Overall agreement >= 97%: pass. It cannot then be more than 3 points worse than whole-song reading.
   - Below 97%: disagreement does not prove it is worse. Chris labels the 5 tuning excerpts now (format in Task 17), and both versions are scored against them. Pass if streaming is at most 3 points worse.
@@ -233,7 +233,7 @@ test('flat chroma has no key', () => expect(estimateKey(new Float32Array(12).fil
 - [ ] **Step 4:** Run again. Expected: PASS.
 - [ ] **Step 5:** Commit.
 
-### Task 6: Pausable 2 s buffer
+### Task 6: Pausable 4 s buffer
 
 **Files:** Create `src/audio/delayLine.ts`. Test: `tests/audio/delayLine.test.ts`
 
@@ -250,12 +250,12 @@ export class DelayLine {
 }
 ```
 
-- [ ] **Step 1: Write failing tests**, feeding a counting signal (sample n has value n) in blocks of 128, with a delay of 96000 and a fade of 480:
-  - `delays by exactly 96000 frames`: output at frame 96000 + n equals n; everything before is 0.
-  - `pause loses nothing`: pause at frame 200000, feed 50000 more frames, resume. After the fade-in, the output continues from the sample where pause began, with no gap or repeat in the sequence.
+- [ ] **Step 1: Write failing tests**, feeding a counting signal (sample n has value n) in blocks of 128, with a delay of 192000 and a fade of 480:
+  - `delays by exactly 192000 frames`: output at frame 192000 + n equals n; everything before is 0.
+  - `pause loses nothing`: pause at frame 300000, feed 50000 more frames, resume. After the fade-in, the output continues from the sample where pause began, with no gap or repeat in the sequence.
   - `input while paused is dropped`: silence sent by the paused page does not appear after resume.
   - `pause fades`: output reaches 0 within 480 frames, and no step between samples exceeds 1/480 of the level (constant input).
-  - `flush refills`: after `flush()` the next 96000 output frames are 0, then the first sample fed after the flush.
+  - `flush refills`: after `flush()` the next 192000 output frames are 0, then the first sample fed after the flush.
   - `handles block sizes 1, 128 and 4096` with the same result.
 - [ ] **Step 2:** Run. Expected: FAIL.
 - [ ] **Step 3: Implement** with a fixed ring allocated in the constructor. `process` must not allocate, because it runs on the audio thread. The fade-out reads ahead without moving the read position.
@@ -297,11 +297,11 @@ export class Session {                      // pure state machine, no chrome.* c
 - [ ] **Step 2:** Run. Expected: FAIL. Implement `Session`. Run. Expected: PASS.
 - [ ] **Step 3: Implement the wiring.**
   - Manifest: `minimum_chrome_version` 116; permissions `tabCapture`, `offscreen`, `activeTab`, `scripting`, `storage`; no host permissions yet.
-  - `delayProcessor.ts` runs `DelayLine` with a delay of `Math.round(2.0 * sampleRate)` and a fade of 10 ms, and also posts captured blocks to the page for analysis.
+  - `delayProcessor.ts` runs `DelayLine` with a delay of `Math.round(DELAY_S * sampleRate)` and a fade of 10 ms, and also posts captured blocks to the page for analysis.
   - `pageScript.ts` listens on `document` in the capture phase for `play`, `pause` and `seeking` from any media element.
   - When the stream track ends, or no audio arrives for 5 s after waking from sleep, treat it as `onTabGone`.
   - If all captured samples are exactly 0 for 10 s while the page reports it is playing, send status `blocked` and stop, which restores normal sound.
-- [ ] **Step 4: Check in Chrome on YouTube:** sound is 2 s late; pause is immediate; resume continues without loss; a skip gives about 2 s of silence, then sound; closing the tab ends capture; clicking twice never doubles the sound.
+- [ ] **Step 4: Check in Chrome on YouTube:** sound is 4 s late; pause is immediate; resume continues without loss; a skip gives about 4 s of silence, then sound; closing the tab ends capture; clicking twice never doubles the sound.
 - [ ] **Step 5:** Commit.
 
 ### Task 8: Resampling and chroma, matched to P6
