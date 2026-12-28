@@ -8,10 +8,12 @@ import { extname, join } from 'node:path';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = { '.html': 'text/html', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.js': 'text/javascript', '.css': 'text/css' };
 
-export function serve(folder) {
+/** Unless `whole`, scripts may not load the sound, as on sites that keep it to themselves: the extension then follows live. */
+export function serve(folder, { whole = false } = {}) {
   const server = createServer((q, a) => {
     const file = join(folder, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/^\/$/, '/index.html'));
     if (!file.startsWith(folder) || !existsSync(file)) { a.writeHead(404).end(); return; }
+    if (!whole && q.headers['sec-fetch-dest'] === 'empty') { a.writeHead(403).end(); return; }
     const size = statSync(file).size, range = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? ''), from = range ? +range[1] : 0, to = range?.[2] ? +range[2] : size - 1;
     a.writeHead(range ? 206 : 200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'accept-ranges': 'bytes', 'content-length': to - from + 1, ...(range && { 'content-range': `bytes ${from}-${to}/${size}` }) });
     createReadStream(file, { start: from, end: to }).pipe(a);

@@ -1,15 +1,16 @@
 import type { ChordEvent } from '../analysis/engine.ts';
 import { differs, findPlace, PRINT_HOP_S } from '../analysis/fingerprint.ts';
 import type { BeatInBar } from '../analysis/rhythm.ts';
+import { quantize } from '../analysis/quantize.ts';
 import { settleBass } from '../analysis/settleBass.ts';
-import { addPiece, cut, type Live, MAP_VERSION, type Piece, type Says, shown, type SongMap } from './songMap.ts';
+import { addPiece, cut, type Live, MAP_VERSION, type Piece, readingsOf, type Says, shown, type SongMap } from './songMap.ts';
 
 /** The live analysis, as far as learning needs it. */
 export interface Source { knownUntil: number; beatsFrom(sec: number): BeatInBar[]; readingAt(sec: number): Says }
 export interface Shelf { save(s: SongMap): void; remove(id: string): void }
 
 const LOOK_EVERY = 2, TAIL = 60, OTHER = 0.42, LOST_AFTER = 3, BLOCK = 44, STOP_S = 2;       // checks come every half second; a block is 2 s of prints
-const SAVE_EVERY_S = 15, WORTH_S = 45, WORTH_MORE_S = 5, LONGEST_S = 480, READ_EVERY_S = 0.5, FORGET_S = 60;
+const SAVE_EVERY_S = 15, WORTH_S = 45, WORTH_MORE_S = 5, LONGEST_S = 480, FORGET_S = 60;
 
 /** A part of a listen that is one song. `offset` turns seconds of the listen into seconds of the song. */
 interface Part { start: number; end: number; id: string; offset: number; matched: boolean; lost: number; saved: number; title: string; told: boolean }
@@ -37,6 +38,11 @@ export class Learner {
   know(songs: SongMap[]): void {
     for (const s of songs) if (s.version === MAP_VERSION) this.#songs.set(s.id, s); else this.#shelf.remove(s.id);
   }
+
+  /** The song a site knows by this name, if it was read whole. */
+  named(key: string): SongMap | null { return [...this.#songs.values()].find((s) => s.key === key) ?? null; }
+  /** Takes in a song that was read whole, in place of an older reading. */
+  add(song: SongMap): void { const old = song.key ? this.named(song.key) : null; if (old) { this.#songs.delete(old.id); this.#shelf.remove(old.id); } this.#songs.set(song.id, song); this.#shelf.save(song); }
 
   /** A new listen: second 0 starts here. */
   begin(title: string): void { this.finish(); this.#title = title; this.#prints = []; this.#dropped = 0; this.#events = []; this.#heard.clear(); this.#source = null; this.#calls = 0; this.#parts = [this.#part(0)]; }
@@ -71,7 +77,7 @@ export class Learner {
   view(heard: number, source: Source): Live {
     const events = settleBass(this.#events, source.knownUntil, this.#heard);
     for (const e of events) if (e.label && e.startSec <= heard && !this.#heard.has(e.id)) this.#heard.set(e.id, e.label.bass);
-    const live: Live = { events, beats: source.beatsFrom(heard - 30), knownUntil: source.knownUntil, reading: source.readingAt(heard) };
+    const near = source.beatsFrom(heard - 30), live: Live = { events: quantize(events, near), beats: near, knownUntil: source.knownUntil, reading: source.readingAt(heard) };
     const part = this.#parts.findLast((p) => p.start <= heard) ?? this.#parts[0], song = part?.matched ? this.#songs.get(part.id) : undefined;
     if (!song) return live;
     const to = part.end + part.offset;
@@ -136,10 +142,8 @@ export class Learner {
     if (to - part.start < (part.matched ? WORTH_MORE_S : WORTH_S)) return;
     const first = Math.round(part.start / PRINT_HOP_S), prints = this.#slice(first, Math.round((to - part.start) / PRINT_HOP_S)), move = part.offset, source = this.#source!;
     if (prints.filter((v) => v !== 0).length < prints.length / 2) return;
-    const readings: Piece['readings'] = [];
-    for (let t = part.start; t < to; t += READ_EVERY_S) { const { key, bpm, meter } = source.readingAt(t), r = { t: t + move, key, bpm, meter }, last = readings.at(-1); if (!last || JSON.stringify({ ...last, t: 0 }) !== JSON.stringify({ ...r, t: 0 })) readings.push(r); }
-    const events = settleBass(this.#events, to).filter((e) => e.startSec < to), i = Math.max(0, events.findLastIndex((e) => e.startSec <= part.start));
-    const piece: Piece = { from: part.start + move, to: to + move, prints, readings, chords: events.slice(i).map((e) => ({ startSec: Math.max(e.startSec, part.start) + move, label: e.label })), beats: source.beatsFrom(part.start).filter((b) => b.t < to).map((b) => ({ ...b, t: b.t + move })) };
+    const events = quantize(settleBass(this.#events, to), source.beatsFrom(part.start)).filter((e) => e.startSec < to), i = Math.max(0, events.findLastIndex((e) => e.startSec <= part.start));
+    const piece: Piece = { from: part.start + move, to: to + move, prints, readings: readingsOf(source, part.start, to, move), chords: events.slice(i).map((e) => ({ startSec: Math.max(e.startSec, part.start) + move, label: e.label })), beats: source.beatsFrom(part.start).filter((b) => b.t < to).map((b) => ({ ...b, t: b.t + move })) };
     const known = part.matched ? this.#songs.get(part.id) : undefined, base: SongMap = known ?? { id: part.id, version: MAP_VERSION, title: part.title, heardAt: 0, pieces: [] }, song = { ...addPiece(base, piece), heardAt: this.#now() }, news = song.pieces.some((p, k) => p !== base.pieces[k]);
     if (!news && part.told) return;                                      // nothing new, and its last hearing is on record
     part.told = true;

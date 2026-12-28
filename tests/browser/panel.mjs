@@ -23,6 +23,12 @@ try {
     check(`${view}, ${beats} beats, a chord every ${every} s: fits`, r[0] === 480 && r[1] === 196 && r[2].length === 0 && r[3] >= 10, JSON.stringify(r)); await sleep(250);
     if (shots) { const { data } = await chrome.send('Page.captureScreenshot', { format: 'png', clip: { x: 480, y: 0, width: 520, height: 240, scale: 2 } }, page.session); writeFileSync(join(shots, `panel-${view}-${beats}-${every}.png`), Buffer.from(data, 'base64')); }
   }
+  // whatever the panel says must stand clear of the bars above it, and inside the panel
+  for (const [status, view] of [['paused', 'chart'], ['slow', 'chart'], ['paused', 'now'], ['reading', 'now'], ['advert', 'now'], ['refresh', 'now']]) {
+    const r = await at(`(() => { self.last?.panel.unmount(); const p = self.last = make('${view}', 4, 2, true); p.panel.setStatus('${status}', 'Test'); p.panel.progress(0.6); p.draw(9); const q = (c) => p.root.querySelector(c).getBoundingClientRect(), b = q('.panel'), s = q('.status'), bars = [...p.root.querySelectorAll('.measure')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().bottom); return { text: p.root.querySelector('.status').textContent, gap: bars.length ? s.top - Math.max(...bars) : null, under: b.bottom - s.bottom, right: b.right - s.right }; })()`);
+    check(`${status}, ${view}: the text has room`, (r.gap === null || r.gap >= 3) && (!r.text || (r.under >= 6 && r.right >= 8)), JSON.stringify(r)); await sleep(350);
+    if (shots) { const { data } = await chrome.send('Page.captureScreenshot', { format: 'png', clip: { x: 480, y: 0, width: 520, height: 240, scale: 2 } }, page.session); writeFileSync(join(shots, `panel-${status}-${view}.png`), Buffer.from(data, 'base64')); }
+  }
   const box = () => at('(() => { const r = last.root.querySelector(".panel").getBoundingClientRect(); return [r.x, r.y]; })()');
   await at('(last.panel.unmount(), last = make("now", 4, 2), 1)'); await sleep(400);
   check('a chord change starts no animation', (await at('(last.draw(2.1), last.root.querySelector(".now").getAnimations().length + last.root.querySelector(".row").getAnimations({ subtree: true }).length)')) === 0);

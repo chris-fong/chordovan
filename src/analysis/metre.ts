@@ -35,14 +35,15 @@ export function followBars(beats: BeatEvidence[], counts: number[] = COUNTS, hom
   if (!beats.length) return { places: [], lead: 0, supports: [] };
   const alike = (i: number, lag: number): number => similar(beats[i].pattern, beats[i - lag].pattern);
   // Beats close together always resemble each other more, so a repeat counts only by how far it stands out from its neighbours
-  const same = (i: number, lag: number): number => (i > lag ? alike(i, lag) - (alike(i, lag - 1) + alike(i, lag + 1)) / 2 : 0);
-  const fore = (i: number, lag: number): number => alike(i + lag, lag) - (alike(i + lag - 1, lag - 1) + alike(i + lag + 1, lag + 1)) / 2;
+  const repeats = new Map([...new Set(counts.flatMap((c) => [c, 2 * c]))].map((lag) => [lag, Float64Array.from(beats, (_, i) => (i > lag ? alike(i, lag) - (alike(i, lag - 1) + alike(i, lag + 1)) / 2 : 0))]));
+  const same = (i: number, lag: number): number => repeats.get(lag)![i];
   const downs = beats.map((b) => w.change * b.change + w.accent * b.accent - w.first), typical = downs.reduce((a, v) => a + v, 0) / downs.length;
   // what a bar of each length would score by chance: without this, long bars win simply by having fewer first beats
   const chance = new Map(counts.map((c) => [c, (typical * (1 - w.other * (c - 1))) / c]));
   // the first bar of a new count is like the bars after it, the last like those before: the side that fits better counts
-  const before = (i: number, c: number): number => { const one = same(i, c); return i > 2 * c ? Math.max(one, w.twice * same(i, 2 * c) + (1 - w.twice) * one) : one; };
-  const after = (i: number, c: number): number => { if (i + c + 1 >= beats.length) return -Infinity; const one = fore(i, c); return i + 2 * c + 1 < beats.length ? Math.max(one, w.twice * fore(i, 2 * c) + (1 - w.twice) * one) : one; };
+  const fit = (one: number, two: number | undefined): number => (two === undefined ? one : Math.max(one, w.twice * two + (1 - w.twice) * one));
+  const before = (i: number, c: number): number => fit(same(i, c), i > 2 * c ? same(i, 2 * c) : undefined);
+  const after = (i: number, c: number): number => (i + c >= beats.length ? -Infinity : fit(same(i + c, c), i + 2 * c < beats.length ? same(i + 2 * c, 2 * c) : undefined));
   const score = (i: number): number[] => {
     const down = downs[i], sims = counts.map((c) => Math.max(before(i, c), after(i, c))), mean = sims.reduce((a, v) => a + v, 0) / sims.length;
     return states.map((s) => (s.at === 0 ? down : -w.other * down) - chance.get(s.count)! + (i > Math.max(...counts) ? strength * (sims[counts.indexOf(s.count)] - mean) : 0));

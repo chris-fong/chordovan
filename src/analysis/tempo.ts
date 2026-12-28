@@ -170,7 +170,7 @@ export class TempoLock {
 
 // Running one tempo: what it costs to move the count by a step of the clock, or anywhere at once. Stiff to choose the tempo,
 // because a grid that bends fits any tempo; loose to place the beats, because people are not clocks
-const STIFF = { nudge: 8, slip: 25 }, LOOSE = { nudge: 2.2, slip: 18 }, REACH = 3, TRY = 0.03, TRY_STEP = 0.25, ROUND = 1.5, TRY_AGAIN = 1 / 16, RIVAL_BPM = 0.75;
+const STIFF = { nudge: 8, slip: 25 }, LOOSE = { nudge: 2.2, slip: 40 }, REACH = 3, TRY = 0.03, TRY_STEP = 0.25, ROUND = 1.5, TRY_AGAIN = 1 / 16, RIVAL_BPM = 0.75;
 
 const hitOf = (strength: number): number => { const a = Math.min(0.98, Math.max(0.01, strength ** 1.5)); return Math.log(a) - Math.log((1 - a) / REST); };
 /** How much each frame looks like a beat, over the frames right after it. */

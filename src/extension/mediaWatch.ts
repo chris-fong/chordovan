@@ -5,6 +5,9 @@ const EVENTS = ['playing', 'pause', 'ended', 'waiting', 'volumechange', 'emptied
 const isPlayer = (x: unknown): x is HTMLMediaElement => typeof x === 'object' && x !== null && 'muted' in x && 'currentTime' in x;
 const audible = (m: HTMLMediaElement): boolean => !m.paused && !m.ended && !m.muted && m.volume > 0;
 
+/** The player being heard now, if any. */
+export const firstPlaying = (doc: Document): HTMLMediaElement | null => [...doc.querySelectorAll<HTMLMediaElement>('video, audio')].find(audible) ?? null;
+
 /**
  * Follows every player on the page that can be heard. Only the last one being paused counts as a pause: a video that ends or
  * is muted lets the buffered sound play out. Sites that hide their player (Spotify) are followed through the page's

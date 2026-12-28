@@ -51,6 +51,7 @@ export class RhythmTracker {
   readonly #steady = new Map<TempoSection, number>();     // and for every stretch
   #home: Meter | null = null;             // what most of the song is in
   #seen = new Map<string, number>();      // how many updates running each new time signature has been found
+  #agreed = AGREED;                       // how many updates running a new finding needs before it shows
   #settled = false;                       // a time signature has been earned; keeping it takes less
 
   constructor(sr: number, keepS = KEEP_S) { this.#sr = sr; this.#keepS = keepS; this.reset(); }
@@ -79,9 +80,10 @@ export class RhythmTracker {
 
   noteChordChange(sec: number, strength: number): void { this.#changes.push({ t: sec, strength }); }
 
-  /** Works out tempo, beats and bars again from everything heard so far. */
-  update(): void {
+  /** Works out tempo, beats and bars again from everything heard so far. `whole` says nothing more is to come: what is found now stands. */
+  update(whole = false): void {
     if (!this.#onsets.length) return;
+    this.#agreed = whole ? 1 : AGREED;
     const frames = this.#lock.beats().map((f) => f - this.#dropped), times = frames.map((i) => this.#centre(i));
     this.#tempos = this.#lock.tempos;
     this.#sections = this.#tempos.map((q, i): TempoSection => ({ from: times[q.first], to: times[(this.#tempos[i + 1]?.first ?? times.length) - 1], bpm: q.bpm }));
@@ -131,7 +133,7 @@ export class RhythmTracker {
     const last = this.#sections.at(-1)!, { bpm, lead } = this.#tempos.at(-1)!, whole = Math.round(bpm);
     if (lead >= CLEAR && whole !== this.#edge && (this.#edge === null || Math.abs(bpm - this.#edge) > STANDS)) {
       this.#rival = { bpm: whole, times: this.#rival?.bpm === whole ? this.#rival.times + 1 : 1 };
-      if (this.#rival.times >= AGREED) { this.#edge = whole; this.#rival = null; }
+      if (this.#rival.times >= this.#agreed) { this.#edge = whole; this.#rival = null; }
     } else this.#rival = null;
     // a stretch that has left the old tempo shows nothing until its own is clear
     const left = this.#edge !== null && Math.abs(bpm / this.#edge - 1) > OTHER_TEMPO && last.to - last.from >= LEFT_S;
@@ -152,7 +154,7 @@ export class RhythmTracker {
         // the newest bars may yet be read differently: a change there has to be found again and again before it shows
         const fresh = (shown ? !same(shown, meter) : odd) && this.#now - this.#beats[end - 1].t < FRESH_S && !(this.#home && same(this.#home, meter)), key = `${meter.beats}/${meter.unit}`;
         if (fresh) seen.set(key, (this.#seen.get(key) ?? 0) + 1);
-        if (!fresh || seen.get(key)! >= AGREED) shown = meter;
+        if (!fresh || seen.get(key)! >= this.#agreed) shown = meter;
       }
       for (let k = i; k < end; k++) this.#beats[k].shown = b.sure ? shown : null;
       if (b.sure) { const key = `${meter.beats}/${meter.unit}`, v = tally.get(key) ?? { n: 0, meter }; v.n += end - i; tally.set(key, v); }

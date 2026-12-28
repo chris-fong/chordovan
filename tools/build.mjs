@@ -8,7 +8,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = join(roo
 const scripts = {
   background: ['src/extension/background.ts', 'es'], offscreen: ['src/extension/offscreen.ts', 'es'],
   delayProcessor: ['src/audio/delayProcessor.ts', 'es'], pageScript: ['src/extension/pageScript.ts', 'iife'],
-  worker: ['src/extension/worker.ts', 'es'], netWorker: ['src/extension/netWorker.ts', 'es'], options: ['src/extension/options.ts', 'es'],
+  worker: ['src/extension/worker.ts', 'es'], netWorker: ['src/extension/netWorker.ts', 'es'], options: ['src/extension/options.ts', 'es'], youtubeTap: ['src/extension/youtubeTap.ts', 'iife'],
 };
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });

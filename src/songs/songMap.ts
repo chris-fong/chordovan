@@ -4,14 +4,22 @@ import type { BeatInBar } from '../analysis/rhythm.ts';
 import type { ChordLabel } from '../analysis/types.ts';
 
 /** Raised when the analysis changes enough that older maps should be learned again. */
-export const MAP_VERSION = 2;
-const AS_LONG = 1.2, SLIVER_S = 1, BACK_S = 30, AHEAD_S = 40, KNOWN_IDS = 1e6;
+export const MAP_VERSION = 3;
+const READ_EVERY_S = 0.5, AS_LONG = 1.2, SLIVER_S = 1, BACK_S = 30, AHEAD_S = 40, KNOWN_IDS = 1e6;
 
 export type Says = Pick<Reading, 'key' | 'bpm' | 'meter'>;
 /** What one uninterrupted listen taught, in the song's own seconds. `readings` holds changes only. */
 export interface Piece { from: number; to: number; prints: Uint32Array; chords: { startSec: number; label: ChordLabel | null }[]; beats: BeatInBar[]; readings: ({ t: number } & Says)[] }
 /** Everything known of a song: pieces in order, never overlapping. Second 0 is wherever the first listen began. */
-export interface SongMap { id: string; version: number; title: string; heardAt: number; pieces: Piece[] }
+/** `key` is what a site calls the song, where it was read whole: then second 0 is the player's own. */
+export interface SongMap { id: string; key?: string; version: number; title: string; heardAt: number; pieces: Piece[] }
+
+/** Key, tempo and time signature between two moments, as changes only. `move` is added to the times. */
+export function readingsOf(source: { readingAt(sec: number): Says }, from: number, to: number, move = 0): Piece['readings'] {
+  const out: Piece['readings'] = [];
+  for (let t = from; t < to; t += READ_EVERY_S) { const { key, bpm, meter } = source.readingAt(t), r = { t: t + move, key, bpm, meter }, last = out.at(-1); if (!last || JSON.stringify({ ...last, t: 0 }) !== JSON.stringify({ ...r, t: 0 })) out.push(r); }
+  return out;
+}
 
 /** The part of a piece between two moments. */
 export function cut(p: Piece, from: number, to: number): Piece {

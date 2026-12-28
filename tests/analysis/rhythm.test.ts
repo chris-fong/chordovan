@@ -86,6 +86,13 @@ function placed(g: Groove): number {
   g.downbeats.forEach((d, i) => { const step = ((g.downbeats[i + 1] ?? d + 1.6) - d) / count[i]; for (let k = 0; k < count[i]; k++) { const b = beats.find((q) => Math.abs(q.t - d - k * step) < 0.08); right += +(b?.at === k); } });
   return right / count.reduce((a, v) => a + v, 0);
 }
+test('the beat keeps its place through a stretch played off the beat', () => {
+  // for four bars most of the band plays a third of a beat early, as in the quiet verse of "Kau 1, 2, 3..."
+  const a = groove(bars(48, 4), 160), step = 60 / 160, from = a.downbeats[20], to = a.downbeats[24], audio = a.audio.slice(), shift = Math.round(0.33 * step * SR);
+  for (let i = Math.round(from * SR); i < to * SR; i++) audio[i] = 0.6 * a.audio[i + shift] + 0.5 * a.audio[i];
+  const { r } = listen({ ...a, audio }); for (const b of a.beats.filter((t) => t > to + 2 && t < a.beats.at(-1)! - 0.5)) expect(Math.min(...r.beats.map((q) => Math.abs(q - b))), `${b}`).toBeLessThan(0.05);
+  for (const b of a.beats.filter((t) => t > from + 1 && t < to - 1)) expect(Math.min(...r.beats.map((q) => Math.abs(q - b))), `${b}`).toBeLessThan(0.05);
+});
 describe('beat 1', () => {
   test('stays put when chords come a beat early or late for many bars', () => {
     const g = groove(bars(48, 4), 160), step = 60 / 160;
