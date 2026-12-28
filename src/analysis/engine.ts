@@ -5,7 +5,7 @@ import { ChromaStream } from './chroma.ts';
 import { CQT_HOP, CQT_SR, StreamingCqt } from './cqt.ts';
 import { type KeyReading, KeyTracker } from './keyTracker.ts';
 import { findPeaks, SteadyPeaks } from './peaks.ts';
-import { type BarPosition, type Meter, RhythmTracker } from './rhythm.ts';
+import { type BarPosition, type BeatInBar, type Meter, RhythmTracker } from './rhythm.ts';
 import { decideBass, renameByBass } from './slash.ts';
 import { TuningEstimator } from './tuning.ts';
 import type { ChordLabel } from './types.ts';
@@ -68,7 +68,9 @@ export class ChordEngine {
   readingAt(sec: number): Reading {
     return { key: this.#keyLog.findLast((k) => k.t <= sec)?.reading ?? null, ...this.#rhythm.readingAt(sec), position: this.#rhythm.positionAt(sec) };
   }
-  positionAt(sec: number): BarPosition | null { return this.#rhythm.positionAt(sec); }
+  beatsFrom(sec: number): BeatInBar[] { return this.#rhythm.beatsFrom(sec); }
+  /** Chords that start before this moment are all known. */
+  get knownUntil(): number { return seconds(this.#committed); }
   get tuningCents(): number { return this.#applied; }
 
   /** Forgets everything, for a new song or after a skip. */

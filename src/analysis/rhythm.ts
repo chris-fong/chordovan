@@ -5,6 +5,8 @@ import { type Onset, OnsetCurve } from './onsets.ts';
 export interface Meter { beats: number; unit: 4 | 8 }
 /** `bar` 0 is a pickup. `beat` is fractional, 0 on the first beat, counted in the note value of the time signature. */
 export interface BarPosition { bar: number; beat: number }
+/** One beat: its place in the bar, and the time signature it is in. In 6/8, 9/8 and 12/8 a beat is three eighths. */
+export interface BeatInBar { t: number; bar: number; at: number; beats: number; unit: 4 | 8 }
 
 const SETTLED_S = 5, KEEP_BEATS = 220, WINDOW_BEATS = 72, OPEN_BEATS = 32, MIN_BEATS = 6, MIN_ONSET = 0.12, TEMPO_SPAN_S = 4;
 const FAST_BPM = 170, MIN_LEAD = 2, HOLD_UPDATES = 4, SLOTS = 4;
@@ -104,6 +106,12 @@ export class RhythmTracker {
     if (!pulse) return { bpm: null, meter: null };
     const meter = b.place && signature(b.place.count, b.compound, pulse);
     return { bpm: meter?.unit === 8 && meter.beats % 3 ? pulse / 2 : pulse, meter };
+  }
+
+  /** Placed beats from a moment on. */
+  beatsFrom(sec: number): BeatInBar[] {
+    const pulse = this.#pulse() ?? 0;
+    return this.#beats.filter((b) => b.t >= sec && b.place).map((b) => ({ t: b.t, bar: b.bar, at: b.place!.at, ...signature(b.place!.count, b.compound, pulse) }));
   }
 
   positionAt(sec: number): BarPosition | null {
