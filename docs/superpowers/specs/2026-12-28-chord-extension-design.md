@@ -1,0 +1,259 @@
+# Chord extension: design
+
+Date: 2026-12-28. Status: approved by Chris 2026-12-28. No code exists yet.
+
+Markers: **[Chris]** = decided by Chris. **[Call]** = my proposal, open to change. **[Test]** = unproven, must be tested first.
+
+## 1. Intent
+
+A free browser extension that shows the chords of whatever full-band music is playing in the browser.
+
+Why: Chord AI puts advanced chords behind a paywall and shows `G` when `G/B` is played.
+
+## 2. Goals
+
+- Correct slash chords: `G/B`, not `G`. **[Chris]**
+- Chords appear on time on the first listen, using a 2 s buffered playback on every site. **[Chris]**
+- Charts are saved per song, so a replay shows a synced timeline with upcoming chords. **[Chris]**
+- Works on browser music streaming sites such as YouTube and Spotify. **[Chris]**
+- Standard chord set by default; a switch adds jazz chords, labelled as possibly less accurate. **[Chris]**
+- Free, public, all analysis on the user's computer. **[Chris]**
+
+### Non-goals
+
+- Full-song scan before playback. **[Chris]**
+- Microphone or instrument input, accounts, servers, shared chart library.
+- Transposing, capo, chord diagrams, export, editing chords. **[Call]** Not in version 1.
+- Downloading or storing audio.
+
+### Anti-goals
+
+- Confidently showing wrong slash chords. A missing `/B` is better than an invented one. **[Call]**
+- Audio leaving the computer.
+- Any paid tier.
+
+## 3. Approaches considered
+
+| Approach | Trade-off | Result |
+|---|---|---|
+| Pretrained model + own DSP | Best odds on full mixes; most parts | **Picked by Chris** |
+| Own DSP only (extend P6) | Small, no model licence questions; weaker with vocals and drums | Fallback if the model fails section 9 |
+| Train own model | Most control; slow, labelled audio is hard to get legally | Rejected for version 1 |
+
+## 4. What the user sees
+
+Clicking the toolbar button starts it on the current tab. A small draggable panel appears on the page. **[Call]** On-page panel, because it works in both Chrome and Firefox.
+
+First listen:
+
+    +--------------------------------------+
+    |  Am7      [ G/B ]                    |
+    |  Jazz chords (o  )  may be less      |
+    |                     accurate         |
+    +--------------------------------------+
+
+Replay of a saved song:
+
+    +--------------------------------------+
+    |  Am7   [ G/B ]   Cmaj7   F   C/E     |
+    |  ----------^-----------------------  |
+    |  1:12                          3:48  |
+    +--------------------------------------+
+
+States:
+
+| State | Panel shows |
+|---|---|
+| Start, or after a skip | "Rendering..." for about 2 s, no sound |
+| Playing | Current chord large, previous chord small. Next chord only where the chart is already saved |
+| No harmony (drums, speech, silence) | `N.C.` |
+| Paused | Chord frozen |
+| Audio cannot be captured | Plain message naming the site; normal playback restored |
+| Computer too slow | "Falling behind", chords may be late; sound never stutters |
+
+First listens have no useful preview of the next chord: analysis uses about 1.8 s of the 2 s delay (section 6).
+
+Known effects of the delay: a video's picture runs 2 s ahead of its sound, and the site's volume control responds 2 s late. Turning the extension off restores normal playback at once. There is no separate switch for the delay.
+
+The delay also applies on replays. **[Call]** One consistent behaviour, following "every site".
+
+### Look and motion
+
+Working reference: `design/panel-mockup.html`. Main rules, chosen by Chris: `emil-design-eng`, `apple-design`, `animate`. Supporting: `gestures`, `break-ui`, `animation-performance`, `review-animations`. Palette delegated to me by Chris: the inside of a piano.
+
+| Colour | Hex | Used for |
+|---|---|---|
+| Felt | `#5b1a2b` | Panel |
+| Rosewood | `#8a3a4c` | Edge, progress track |
+| Ivory | `#f5ecdc` | Chord |
+| Brass | `#e6b660` | Slash and bass note, progress line. Nothing else |
+| Rose | `#dfbcbc` | Previous chord, status |
+| Ebony | `#1d0910` | Shadow |
+
+- **Signature:** the bass note sits lower than the chord, in brass, after a drawn slash. It is the one thing this extension shows that others miss.
+- **Type:** chords in bold Charter, like engraved sheet music, with real sharp and flat signs. Everything else in the system font.
+- **Chord changes are never animated.** They happen every second or two and must land exactly with the sound.
+- The panel opens from the toolbar corner in 200 ms and closes the same way in 150 ms.
+- "Rendering..." shows a line that fills in exactly 2 s, because that is the real wait.
+- Dragging follows the pointer exactly, carries momentum, resists at the edges, and can be caught mid-movement.
+- The panel never changes size. Long chords shrink to fit.
+- Solid, not see-through: a blur over moving video hurts legibility and uses the graphics power the chord model needs.
+- Reduced motion removes scaling and springs but keeps fades and the progress line. High contrast is supported.
+
+
+## 5. Chord names
+
+**Standard set [Chris]:** maj, min, 7, maj7, m7, sus2, sus4, add9, 6, dim, aug, m7b5, each with any slash bass.
+
+**Jazz switch adds [Chris]:** 9, maj9, m9, 11, 13, 7b9, 7#9, 7b5, 7#5. **[Call]** Also dim7 and 7sus4, because the model already outputs them.
+
+When the switch is off, richer results reduce to the nearest standard name: 9, 11, 13 and altered to 7; maj9 to maj7; m9 to m7; dim7 to dim; 7sus4 to sus4. Both versions are saved, so the switch takes effect instantly on saved songs.
+
+Who detects what:
+
+| Item | Source |
+|---|---|
+| Root, triad, sevenths, sus, 6, add9, 9/11/13, 7b9, 7#9, 7#5 | Model's raw outputs |
+| 7b5 | DSP, on top of the model's dominant 7 |
+| Slash bass | DSP bass reading plus the model's bass output (all 12 notes) |
+
+Revised 2026-12-28 after approval: the model's source shows its raw outputs cover any bass note, 6, add9, b9 and #9. The earlier limits came from its default naming list, which this design does not use. How accurate the rarer outputs are is unknown.
+
+**Slash rule [Call]:**
+1. Find the strongest bass note over the chord so far, not per frame, so passing notes count less. Live, that is about the first 1.2 s of the chord. If later evidence is clearly stronger, the live name may change once (`G` to `G/B`). The saved chart uses the whole chord.
+2. If it equals the root, show no slash.
+3. Any of the 12 notes may be the bass. Unusual ones such as `C/F` need stronger evidence than chord notes, the 2nd or the b7th.
+4. If the model and DSP disagree, or the evidence is weak, show the chord without a slash.
+
+**Same notes, two names [Call]:** choose the name whose root is the bass. A-C-E-G over A is `Am7`; over C it is `C6`.
+
+**Sharps and flats [Call]:** spelled from the estimated key (`Bb` in F major, not `A#`). Until a key is known, use C#, Eb, F#, Ab, Bb.
+
+## 6. How it works
+
+    tab audio -> capture -> 2 s buffer -> speakers
+                    |
+                    +-> 22.05 kHz mono -> tuning estimate
+                                             |
+                              +--------------+--------------+
+                              v                             v
+                        chord model                 bass + chroma DSP
+                              +--------------+--------------+
+                                             v
+                              combine -> smooth -> name -> panel + saved chart
+
+### Capture
+
+- **Chrome:** tab capture into a hidden extension page, which plays the delayed sound. It works on any tab, started by the toolbar click.
+- **Firefox:** no tab capture exists. The extension taps the page's own player. YouTube and YouTube Music only; Spotify is expected to be silent and shows the "cannot be captured" message.
+- One tab at a time.
+
+### Buffer
+
+- A ring buffer, not a fixed delay, because pausing must freeze it. Otherwise 2 s of music would play after pause and be lost on resume.
+- Pause: fade out quickly, freeze. Resume: continue from the same sample. Skip or seek: empty and refill.
+- On sites where the extension cannot see pause and seek, the last 2 s play out after a pause.
+
+### Timing budget
+
+Every chord must be ready 1.8 s after it is heard by the extension, leaving 0.2 s spare.
+
+| Part | Limit |
+|---|---|
+| Wait for the next analysis run | 0.25 s |
+| Analysis | 0.35 s (95th percentile) |
+| Audio after the chord change available to the analysis | 1.2 s |
+
+### Model [Test]
+
+- **First candidate:** Music X Lab ISMIR 2019 large-vocabulary model, ONNX conversion, about 9 MB, MIT. Separate outputs for triad, bass, 7th, 9th, 11th and 13th.
+- **Concern:** it was built to read whole songs in both directions, and combines five networks. A packaged version claims only 2-5x real time on CPU. Re-reading 10 s of audio four times a second needs far more. Options to test: GPU, one network instead of five, or keeping the forward state and recomputing only the recent part.
+- **Second candidate:** ChordMini ChordNet, about 17 MB, MIT, already demonstrated on WebGPU. Its bass support is not documented, so slash chords would rest on the DSP.
+- The model ships inside the extension. Nothing is downloaded at run time.
+
+### DSP
+
+Ported from P6 (`Final_Project/P6/code/chordcore.py`, `online.py`) to TypeScript. The port is checked against P6's Python output on the same audio.
+
+| Part | Exists in P6 | New work | Course basis |
+|---|---|---|---|
+| Streaming STFT and chroma | Yes | Port | ASAS Lec 1 |
+| Online Viterbi smoothing | Yes | Port, new chord states | P6 |
+| Silence gate | Yes | Port, re-tune for streamed music | DSP Lab 11 |
+| Tuning correction | Only accepts a known offset | Estimate it from interpolated spectral peaks | ASAS Lec 4 |
+| Bass reading | No, P6 starts at 110 Hz | 41-250 Hz band, about 0.4-0.75 s window, using harmonics to separate low notes | ASAS Lec 4 |
+| Drum reduction | No | Keep steady sinusoids, drop the noise-like residual | ASAS Lec 4, 7 |
+| Resampling to 22.05 kHz | No | Low-pass FIR, then resample | I2DSP HW1, HW4 |
+
+Low E and F are 2.45 Hz apart, so separating them needs roughly 1/2.45 = 0.4 s of sound. This is why bass gets a longer window than chord changes.
+
+### Saved charts
+
+- Stored in the browser: song ID, title, chord names with start and end times, engine version. No audio.
+- Saving needs the song's identity and position. Supported at launch: YouTube, YouTube Music, Spotify. **[Call]** Other sites get live chords without saving.
+- Skipped parts stay blank and fill in on a later listen.
+- An engine update marks old charts for re-analysis on the next play.
+- Adverts are not saved.
+- The user can delete one chart or all of them.
+
+## 7. Privacy and permissions
+
+- No network requests carry audio, song titles or usage data. No analytics.
+- Permissions: tab capture, hidden page, storage, current tab, script access to show the panel on the clicked tab, and page access limited to the three supported sites.
+
+## 8. Technology
+
+- TypeScript, Manifest V3, onnxruntime-web (WebGPU, falling back to WASM). **[Call]**
+- Analysis runs in a worker, so it cannot interrupt sound.
+- Analysis code has no browser dependency, so it can be tested on audio files.
+- Chrome first, Firefox second. **[Call]**
+
+## 9. Order of work
+
+### Stage 0: throwaway tests, before anything else
+
+Needs Chris's approval to download the model files (about 9 MB, and 17 MB for the second candidate).
+
+| Test | Pass | If it fails |
+|---|---|---|
+| Spotify in Chrome | Captured audio is not silent and plays 2 s late | Return to Chris: Spotify is a core requirement |
+| Model speed in Chrome | Analysis within 0.35 s, 95th percentile, on Chris's Mac | Second candidate, then own DSP only |
+| Model with 1.2 s look-ahead | At most 3 points worse than reading the whole song | Same |
+
+### Later stages
+
+1. Chrome: capture, buffer, live chords with slash bass, panel.
+2. Site support for YouTube, YouTube Music and Spotify; saved charts and replay timeline.
+3. Jazz switch.
+4. Firefox.
+5. Store release.
+
+## 10. Checking accuracy
+
+- 15 song excerpts of about 60 s, labelled by ear by Chris: 5 for tuning, 10 held back for the final score. Several must contain real slash chords.
+- Excerpts are split by song, and nothing is tuned on the held-back 10 (Lab 12 showed how a leaky split inflates scores).
+- Audio files come from recordings Chris already owns.
+- Synthetic mixes with known chords cover the rare types and every slash bass.
+
+Release targets on the held-back songs **[Call]**, to be revisited after Stage 0:
+
+| Measure | Target |
+|---|---|
+| Root and major/minor correct, by time | 80% |
+| Shown slash chords that are right | 80% |
+| Real slash chords that are found | 60% |
+
+Jazz chords are reported but have no target.
+
+Other checks: a 30-minute run without audio gaps; pause, seek, next track, tab close and sleep.
+
+## 11. Before public release
+
+- Include MIT notices for the model and runtime.
+- The model's training data is not clearly documented. Check again before release.
+- If P6 was group work, get the teammates' agreement.
+- Write a privacy statement for the stores.
+
+## 12. Left to the builder
+
+File layout, build tool, exact thresholds (from the 5 tuning excerpts), storage format, how each site's song and position are read, message wording.

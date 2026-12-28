@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Chord panel mockup</title>
+<style>
+/* ---------- Panel: this part is the design ---------- */
+.panel {
+  --felt: #5b1a2b;        /* piano felt: ground */
+  --rosewood: #8a3a4c;    /* edges, line track */
+  --ivory: #f5ecdc;       /* chord */
+  --brass: #e6b660;       /* bass note, progress. Nothing else */
+  --rose: #dfbcbc;        /* secondary text */
+  --ebony: #1d0910;       /* shadow, focus gap */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  position: fixed; top: 0; left: 0; z-index: 10;
+  width: 300px; height: 176px;
+  box-sizing: border-box; padding: 10px 10px 14px 18px;
+  display: grid; grid-template: 32px 1fr 18px / minmax(0, 1fr);
+  background: var(--felt); color: var(--ivory);
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--rosewood), 0 1px 2px rgb(29 9 16 / .35), 0 14px 36px rgb(29 9 16 / .38);
+  font: 500 13px/18px system-ui, sans-serif;
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
+}
+.panel.dragging { cursor: grabbing; }
+
+/* Opens from the toolbar corner, leaves the same way, faster */
+.panel { opacity: 1; scale: 1; transform-origin: top right;
+  transition: opacity 200ms var(--ease-out), scale 200ms var(--ease-out); }
+.panel.closed { opacity: 0; scale: .96; pointer-events: none; visibility: hidden;
+  transition: opacity 150ms var(--ease-out), scale 150ms var(--ease-out), visibility 0s 150ms; }
+
+.top { display: flex; align-items: center; justify-content: space-between; }
+.prev { color: var(--rose); font-size: 15px; letter-spacing: .005em; }
+.close { all: unset; box-sizing: border-box; width: 32px; height: 32px; border-radius: 8px; cursor: pointer;
+  display: grid; place-items: center; color: var(--rose); transition: scale 120ms var(--ease-out), color 120ms ease; }
+.close:active { scale: .94; }
+.close:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory); }
+@media (hover: hover) and (pointer: fine) { .close:hover { color: var(--ivory); } }
+
+/* The chord changes with no transition: it must land with the sound */
+.chord { align-self: center; display: flex; align-items: baseline; white-space: nowrap;
+  font-family: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, serif;
+  font-weight: 700; font-size: 76px; line-height: 1; letter-spacing: -.025em;
+  transition: opacity 150ms ease; }
+.chord .acc { margin: 0 -.05em 0 -.03em; font-weight: 400; }
+.chord sup .acc { margin: 0 -.12em 0 -.1em; }
+.chord sup { font-size: .46em; line-height: 1; vertical-align: baseline; position: relative; top: -.78em;
+  margin-left: .06em; letter-spacing: -.005em; }
+/* The signature: the bass sits below the chord, in brass, under a drawn slash */
+.slash { width: .07em; height: .98em; margin: 0 .1em 0 .2em; background: var(--brass); rotate: 22deg;
+  align-self: center; translate: 0 .06em; border-radius: 1px; }
+.bass { color: var(--brass); font-size: .74em; position: relative; top: .16em; }
+.panel[data-state="paused"] .chord { opacity: .5; }
+.panel[data-state="message"] .chord { display: block; white-space: normal; font: 500 16px/22px system-ui, sans-serif; letter-spacing: 0; }
+
+.foot { color: var(--rose); position: relative; display: flex; align-items: center; }
+.track { display: none; width: 100%; margin-right: 8px; height: 3px; border-radius: 2px; background: var(--rosewood); overflow: hidden; }
+.fill { height: 100%; background: var(--brass); transform-origin: left; transform: scaleX(0); }
+.panel[data-state="rendering"] .track { display: block; }
+.panel[data-state="rendering"] .fill { animation: fill 2s linear forwards; }   /* the wait really is 2 s */
+@keyframes fill { to { transform: scaleX(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel, .panel.closed { scale: 1; transition-property: opacity, visibility; }
+  .close:active { scale: 1; }
+}
+@media (prefers-contrast: more) {
+  .panel { --felt: #22080f; --rose: #f5ecdc; box-shadow: inset 0 0 0 2px var(--ivory); }
+}
+
+/* ---------- Stand-in page and mockup controls: not part of the design ---------- */
+html { color-scheme: light dark; }
+body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, sans-serif;
+  background: light-dark(#fff, #0f0f0f); color: light-dark(#0f0f0f, #f1f1f1); }
+.page { max-width: 900px; margin: 0 auto; padding: 24px 16px 120px; }
+.video { aspect-ratio: 16/9; background: light-dark(#d9d9d9, #272727); border-radius: 12px; }
+.line { height: 14px; margin-top: 14px; border-radius: 7px; background: light-dark(#e5e5e5, #272727); }
+.controls { position: fixed; left: 50%; bottom: 16px; translate: -50% 0; z-index: 20; display: flex; flex-wrap: wrap; justify-content: center;
+  gap: 4px; padding: 4px; border-radius: 10px; background: light-dark(#e2e2e2, #333); width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; }
+.controls button { font: inherit; border: 0; border-radius: 7px; padding: 8px 12px; background: transparent; color: inherit; cursor: pointer; }
+.controls button[aria-pressed="true"] { background: light-dark(#fff, #555); }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="video"></div>
+  <div class="line" style="width:60%"></div>
+  <div class="line" style="width:35%"></div>
+</main>
+
+<section class="panel" data-state="playing" aria-label="Chords">
+  <div class="top"><span class="prev"></span>
+    <button class="close" aria-label="Turn off chords">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>
+    </button>
+  </div>
+  <div class="chord"></div>
+  <div class="foot"><div class="track"><div class="fill"></div></div><span class="status" role="status"></span></div>
+</section>
+
+<nav class="controls" aria-label="Mockup controls"></nav>
+
+<script>
+{
+  const $ = (s) => document.querySelector(s);
+  const panel = $('.panel'), chordEl = $('.chord'), prevEl = $('.prev'), statusEl = $('.status');
+
+  // root, quality, bass
+  const DEMO = [['C','',''], ['G','','B'], ['A','m7',''], ['F','maj7',''], ['C','','E'], ['D','m7',''], ['G','sus4',''], ['G','7','']];
+  const WORST = [['F#','m7b5','C#'], ['Bb','maj7','Ab'], ['G#','m7b5','D#'], ['Eb','add9','Bb'], ['C','','F'], ['F#','sus4','C#']];
+
+  const glyph = (s) => s.replace(/#/g, '\u266F').replace(/b/g, '\u266D');
+  const plain = ([r, q, b]) => glyph(r) + (q.startsWith('add') ? q : glyph(q)) + (b ? '/' + glyph(b) : '');
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+
+  const put = (e, s) => { for (const ch of s.split(/([\u266F\u266D])/)) if (ch) e.append(/[\u266F\u266D]/.test(ch) ? el('span', 'acc', ch) : ch); return e; };
+
+  function drawChord(c) {
+    const [r, q, b] = c, minor = /^m(?!aj)/.test(q), rest = minor ? q.slice(1) : q;
+    const parts = [put(el('span'), glyph(r) + (minor ? 'm' : ''))];
+    if (rest) parts.push(put(el('sup'), rest.startsWith('add') ? rest : glyph(rest)));
+    if (b) parts.push(el('span', 'slash'), put(el('span', 'bass'), glyph(b)));
+    chordEl.replaceChildren(...parts);
+    chordEl.setAttribute('aria-label', plain(c));
+    chordEl.style.fontSize = '';
+    const room = chordEl.clientWidth, need = chordEl.scrollWidth > chordEl.clientWidth ? chordEl.scrollWidth : 0;
+    if (need) chordEl.style.fontSize = Math.floor(76 * room / need) - 1 + 'px';
+  }
+
+  let list = DEMO, i = 0, timer = 0;
+  function step() { prevEl.textContent = i ? plain(list[(i - 1) % list.length]) : ''; drawChord(list[i++ % list.length]); }
+  function run() { clearInterval(timer); step(); timer = setInterval(step, 1600); }
+
+  function setState(name) {
+    clearInterval(timer); clearTimeout(timer);
+    panel.classList.remove('closed');
+    statusEl.textContent = '';
+    if (name === 'Demo' || name === 'Worst case') { list = name === 'Demo' ? DEMO : WORST; i = 0; panel.dataset.state = 'playing'; run(); }
+    if (name === 'Rendering') { panel.dataset.state = 'playing'; void panel.offsetWidth; panel.dataset.state = 'rendering'; prevEl.textContent = ''; chordEl.replaceChildren(); statusEl.textContent = 'Rendering...'; list = DEMO; i = 0; timer = setTimeout(() => setState('Demo'), 2000); }
+    if (name === 'Paused') { panel.dataset.state = 'paused'; prevEl.textContent = 'C'; drawChord(['G', '', 'B']); statusEl.textContent = 'Paused'; }
+    if (name === 'No chord') { panel.dataset.state = 'playing'; prevEl.textContent = plain(['A', 'm7', '']); chordEl.style.fontSize = ''; chordEl.textContent = 'N.C.'; }
+    if (name === 'Slow') { panel.dataset.state = 'playing'; prevEl.textContent = 'C'; drawChord(['G', '', 'B']); statusEl.textContent = 'Falling behind'; }
+    if (name === 'Blocked') { panel.dataset.state = 'message'; prevEl.textContent = ''; chordEl.style.fontSize = ''; chordEl.textContent = "Can't capture audio from Spotify. Normal playback restored."; }
+    for (const b of document.querySelectorAll('.controls button')) b.setAttribute('aria-pressed', b.textContent === name);
+  }
+  for (const n of ['Demo', 'Worst case', 'Rendering', 'Paused', 'No chord', 'Slow', 'Blocked']) {
+    const b = el('button', '', n); b.addEventListener('click', () => setState(n)); $('.controls').append(b);
+  }
+
+  // ---- Drag: 1:1 tracking, then momentum into a spring that can be grabbed mid-flight ----
+  const M = 16, reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const pos = { x: innerWidth - 300 - M, y: M }, vel = { x: 0, y: 0 };
+  const max = (a) => Math.max(M, (a === 'x' ? innerWidth - 300 : innerHeight - 176) - M);
+  const clamp = (v, a) => Math.min(max(a), Math.max(M, v));
+  const band = (over, size) => (over * size * .55) / (size + .55 * Math.abs(over));
+  const soft = (v, a) => { const c = clamp(v, a); return c + band(v - c, a === 'x' ? 300 : 176); };
+  const place = () => { panel.style.translate = `${pos.x}px ${pos.y}px`; };
+  let raf = 0, drag = null;
+
+  function settle(target, bounce) {
+    cancelAnimationFrame(raf);
+    if (reduce.matches) { Object.assign(pos, target); place(); return; }
+    const w = 2 * Math.PI / .4, z = bounce ? .8 : 1; let last = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(.032, (now - last) / 1000); last = now;
+      for (let n = 0; n < 4; n++) for (const a of ['x', 'y']) {
+        vel[a] += (w * w * (target[a] - pos[a]) - 2 * z * w * vel[a]) * dt / 4; pos[a] += vel[a] * dt / 4;
+      }
+      const still = ['x', 'y'].every((a) => Math.abs(target[a] - pos[a]) < .3 && Math.abs(vel[a]) < 5);
+      if (still) Object.assign(pos, target); else raf = requestAnimationFrame(tick);
+      place();
+    };
+    raf = requestAnimationFrame(tick);
+  }
+  panel.addEventListener('pointerdown', (e) => {
+    if (drag || e.target.closest('button')) return;
+    cancelAnimationFrame(raf); panel.setPointerCapture(e.pointerId); panel.classList.add('dragging');
+    drag = { id: e.pointerId, dx: e.clientX - pos.x, dy: e.clientY - pos.y, log: [[e.timeStamp, e.clientX, e.clientY]] };
+  });
+  panel.addEventListener('pointermove', (e) => {
+    if (drag?.id !== e.pointerId) return;
+    pos.x = soft(e.clientX - drag.dx, 'x'); pos.y = soft(e.clientY - drag.dy, 'y'); place();
+    drag.log.push([e.timeStamp, e.clientX, e.clientY]);
+    while (drag.log.length > 2 && e.timeStamp - drag.log[0][0] > 80) drag.log.shift();
+  });
+  const drop = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const a = drag.log[0], b = drag.log.at(-1), dt = (b[0] - a[0]) / 1000, fresh = e.timeStamp - b[0] < 60 && dt > 0;
+    vel.x = fresh ? (b[1] - a[1]) / dt : 0; vel.y = fresh ? (b[2] - a[2]) / dt : 0;
+    drag = null; panel.classList.remove('dragging');
+    const project = (v) => v / 1000 * .99 / .01;
+    settle({ x: clamp(pos.x + project(vel.x), 'x'), y: clamp(pos.y + project(vel.y), 'y') }, Math.hypot(vel.x, vel.y) > 400);
+  };
+  panel.addEventListener('pointerup', drop); panel.addEventListener('pointercancel', drop);
+  addEventListener('resize', () => settle({ x: clamp(pos.x, 'x'), y: clamp(pos.y, 'y') }, false));
+  $('.close').addEventListener('click', () => { clearInterval(timer); panel.classList.add('closed'); });
+
+  place(); setState('Demo');
+}
+</script>
+</body>
+</html>
