@@ -21,12 +21,13 @@ Why: Chord AI puts advanced chords behind a paywall and shows `G` when `G/B` is 
 - Tempo and time signature, robust to both changing mid-song. **[Chris]**
 - Key signature, following key changes. **[Chris]**
 - Chord timing is never rounded to the beat, so syncopated chords stay where they are played. **[Chris]**
+- Tempo, time signature and key are judged by the whole song, not by the moment. **[Chris, 2026-12-28]** Live, that is everything heard so far plus the 4 s ahead. Reading the entire track before playback is possible where the page's player can be reached; whether and how to offer it is open.
+- Works on all or most mainstream streaming sites, including Google Drive. **[Chris, 2026-12-28]**
 - Two chord views with a toggle: Now and Chart. **[Chris]**
 - Live transpose from -12 to +12 semitones, for both the sound and the chords. **[Chris, 2026-12-28]**
 
 ### Non-goals
 
-- Full-song scan before playback. **[Chris]**
 - Microphone or instrument input, accounts, servers, shared chart library.
 - Capo, chord diagrams, export, editing chords. **[Call]** Not in version 1.
 - Downloading or storing audio.
@@ -82,6 +83,7 @@ States:
 | Tempo, time signature or key not certain | That item is left blank, not guessed. With no beat, the Now view hides the bar and the Chart view asks for a steady beat |
 | Paused | Chord frozen |
 | Audio cannot be captured | Plain message naming the site; normal playback restored |
+| Chords cannot be read (a network fails) | "Couldn't read the chords. The sound carries on." |
 | Computer too slow | "Falling behind", chords may be late; sound never stutters |
 
 **The delay is 4 s. [Chris, 2026-12-28, was 2 s]** Analysis uses about 1.8 s of it. The other 2.2 s lets the Now view usually show the next chord on a first listen. The next but one appears only when chords change quickly, or on a replay.
@@ -133,11 +135,14 @@ Who detects what:
 
 Revised 2026-12-28 after approval: the model's source shows its raw outputs cover any bass note, 6, add9, b9 and #9. The earlier limits came from its default naming list, which this design does not use. How accurate the rarer outputs are is unknown.
 
-**Slash rule [Call]:**
-1. Find the strongest bass note over the chord so far, not per frame, so passing notes count less. Live, that is about the first 1.2 s of the chord. If later evidence is clearly stronger, the live name may change once (`G` to `G/B`). The saved chart uses the whole chord.
-2. If it equals the root, show no slash.
-3. Any of the 12 notes may be the bass. Unusual ones such as `C/F` need stronger evidence than chord notes, the 2nd or the b7th.
-4. If the model and DSP disagree, or the evidence is weak, show the chord without a slash.
+**Slash rule: the lowest note playing is the bass. [Chris, 2026-12-28]**
+1. The DSP reader scores every note from E1 to B3 by its first five harmonics on a log scale, with a small preference for lower notes, 20 times a second.
+2. Chord and bass are read together: the best path through every chord over every bass, weighing the model's chord, the model's bass and the DSP reader. Neither bass reader can veto the other.
+3. The root costs nothing, notes of the chord a little, the 2nd and 7ths a little more, other notes most.
+4. A new bass under a held chord is a new chord (`A`, then `A/C#`). If the bass settles within 0.5 s of the chord's start, the name is corrected instead.
+5. Changing chord needs less proof on a beat, but may happen anywhere. Anything shorter than 0.25 s is not shown.
+
+Measured on "Kau 1, 2, 3..." against Chris's score, bars 39-148, not used for tuning: root 79%, root and bass 69%, slash chords exactly right 43% (7% with the first rule), false slashes 4%.
 
 **Same notes, two names [Call]:** choose the name whose root is the bass. A-C-E-G over A is `Am7`; over C it is `C6`.
 
@@ -183,7 +188,7 @@ Every chord must be ready 1.8 s after it is heard by the extension, which leaves
 - **First candidate:** Music X Lab ISMIR 2019 large-vocabulary model, ONNX conversion, about 9 MB, MIT. Separate outputs for triad, bass, 7th, 9th, 11th and 13th.
 - **Concern:** it was built to read whole songs in both directions, and combines five networks. A packaged version claims only 2-5x real time on CPU. Re-reading 10 s of audio four times a second needs far more. Options to test: GPU, one network instead of five, or keeping the forward state and recomputing only the recent part.
 - **Second candidate:** ChordMini ChordNet, about 17 MB, MIT, already demonstrated on WebGPU. Its bass support is not documented, so slash chords would rest on the DSP.
-- **Two sizes ship [Chris, 2026-12-28]:** the full model (five networks averaged) by default, and one of those networks (1.9 MB, 5x faster, slightly less accurate). When updates run too slowly the extension moves to the small one by itself and stays there for that song. "Falling behind" shows only if the small one is also too slow.
+- **Two sizes ship [Chris, 2026-12-28]:** the full model (five networks averaged) by default, and one of those networks (1.9 MB, 5x faster, slightly less accurate). When updates run too slowly for 3 s on end, or the full model fails, the extension moves to the small one by itself. It tries the full one again after a minute, then less and less often, and at once after a skip. "Falling behind" shows only if the small one is also too slow.
 - The model ships inside the extension. Nothing is downloaded at run time.
 
 ### DSP
@@ -207,19 +212,19 @@ Low E and F are 2.45 Hz apart, so separating them needs roughly 1/2.45 = 0.4 s o
 Built from our own DSP. **[Call]**
 
 1. Note onsets come from the frame-to-frame rise in the spectrum.
-2. A second Fourier transform over about 6 s of onsets gives the local pulse. Its **instantaneous frequency**, from the phase change between frames (ASAS Lec 3, `f = change in phase / 2 pi T`), is the tempo at that moment. This follows speeding up and slowing down instead of assuming one tempo. The published method is Predominant Local Pulse (Grosche and Mueller), which has also been run in real time.
-3. A tracker follows position in the bar and tempo together. It may drift, or jump when the evidence is strong.
-4. Time signatures: 3/4, 4/4, 5/4, 7/4, 6/8, 7/8, 9/8 and 12/8. In 6/8, 9/8 and 12/8 the tempo counts dotted quarters. Chord changes, bass notes and low drums mark the first beat. So does how strongly the music repeats at each bar length, which found the 7-beat interlude in Test 3 even though its chord never changes. A new signature needs two consistent bars before it is shown, and the affected bars are then corrected. In a four-bar 7/4 section, 7/4 therefore appears about halfway through on a first listen, and from its first bar on a replay.
+2. **Poll [Chris]:** every 8 s stretch of the song votes for the tempos at which it repeats itself.
+3. **Lock [Chris]:** the best path of beats through the whole song, where tempos with votes are cheap, drifting a little is cheap, and changing tempo needs a stretch that keeps fitting another one better. Quiet stretches are counted through. Beat times then follow the players, so a live band's small swings do not break the lock. The song is then cut into as few stretches of one tempo as still fit; each shows one number.
+4. Time signatures: 3/4, 4/4, 5/4, 7/4, 6/8, 7/8, 9/8 and 12/8. In 6/8, 9/8 and 12/8 the tempo counts dotted quarters. Chord changes, bass notes and low drums mark the first beat. So does how strongly the music repeats at each bar length, which found the 7-beat interlude in Test 3 even though its chord never changes. The song is polled for its usual signature first and then read again with that as home: hard to leave, easy to return to. A new signature needs two bars and 1.5 s of steady agreement before it is shown (an odd one at the very start, four bars), and the affected bars are then corrected. In a four-bar 7/4 section, 7/4 therefore appears about halfway through on a first listen, and from its first bar on a replay.
 5. Between beats, time is found by **linear interpolation** (ASAS Lec 3), so a chord can sit at any fraction of a beat.
 
-Known limits: half and double tempo can be confused; free-time passages show no tempo; a signature change is always recognised a bar or two late.
+Known limits: half and double tempo can be confused, which Chris accepts (80 as 160); free-time passages show no tempo; a signature change is always recognised a bar or two late.
 
 Fallback if targets are missed: BeatNet, a small network built for live beat and metre tracking. Its weights' licence is not confirmed.
 
 ### Key
 
-- A tracker over 24 keys, fed by the recognised chords and pitch content of about the last 20 s.
-- A change needs about 8 s of consistent evidence, so one borrowed chord does not flip it.
+- The best path through 24 keys over the whole song so far, fed by the recognised chords and pitch content. What comes later settles what came before.
+- A change needs about 6 s' worth of evidence, so a borrowed chord does not flip it. Measured: A to B major found at 184.0 s, score 183.2 s.
 - Shown as `G major, 1#`. Relative keys (G major and E minor) share a signature and are easily confused, so when only the signature is certain, only `1#` is shown.
 - It also decides sharp or flat spelling. When the key changes, the chords on show are respelled together.
 

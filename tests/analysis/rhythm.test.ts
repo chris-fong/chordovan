@@ -85,6 +85,11 @@ describe('honesty', () => {
   });
 });
 describe('place in the bar', () => {
+  test('when the drums stop, the bars are counted on in time', () => {
+    const g = groove(bars(10, 4), 120), pad = chord([48, 55, 60, 64], 8, { decay: 1000, harmonics: 4, amp: 0.03 }), audio = new Float32Array(g.audio.length + pad.length); audio.set(g.audio); audio.set(pad, g.audio.length);
+    const { r } = listen({ ...g, audio }), end = g.beats.at(-1)!, on = r.beatsFrom(end + 0.25); expect(on.length).toBeGreaterThanOrEqual(12); expect(on.length).toBeLessThanOrEqual(17);
+    on.forEach((b, i) => { expect(Math.abs(b.t - end - (i + 1) * 0.5)).toBeLessThan(0.06); expect(b.at).toBe(i % 4); expect(b.beats).toBe(4); }); expect(on[4].bar - on[0].bar).toBe(1);
+  });
   test('syncopated chords stay where they are, never pulled to a beat', () => {
     const g = groove(bars(10, 4), 100), { r } = listen(g), beat = 0.6;
     for (const b of [0, 0.5, 1, 1.5, 0.25, 1.75, 2.66]) { const p = r.positionAt(g.downbeats[7] + b * beat)!; const off = Math.abs(p.beat - b); expect(Math.min(off, 4 - off), `beat ${b}: ${p.beat}`).toBeLessThan(0.06); }

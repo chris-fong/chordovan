@@ -8,7 +8,7 @@ export interface BarPosition { bar: number; beat: number }
 /** One beat: its place in the bar, and the time signature it is in. In 6/8, 9/8 and 12/8 a beat is three eighths. */
 export interface BeatInBar { t: number; bar: number; at: number; beats: number; unit: 4 | 8 }
 
-const KEEP_S = 600, MIN_ONSET = 0.12, FAST_BPM = 170, EVEN = 0.1, SLOTS = 4, AROUND = 36, LULL_S = 30, CLOSE = 0.02, NEW_TEMPO_BEATS = 12, FRESH_S = 8, AGREED = 6;
+const KEEP_S = 600, MIN_ONSET = 0.12, FAST_BPM = 170, EVEN = 0.1, SLOTS = 4, AROUND = 36, LULL_S = 30, CLOSE = 0.02, NEW_TEMPO_BEATS = 12, FRESH_S = 8, AGREED = 6, SETTLED_S = 20;
 const EARN_SUPPORT = 0.3, KEEP_SUPPORT = 0.08, SURE_BEATS = 12, MIN_LEAD = 0.2, POLLED_BEATS = 32, MAJORITY = 0.6;
 
 interface Beat { t: number; bar: number; at: number; count: number; compound: boolean; sure: boolean; section: TempoSection; shown: Meter | null }
@@ -45,7 +45,9 @@ export class RhythmTracker {
   #beats: Beat[] = [];
   #sections: TempoSection[] = [];
   #heard = new Map<string, { accent: number; pattern: Float32Array }>();
-  #held: { from: number; bpm: number; beats: number } | null = null;
+  #held: { bpm: number; beats: number } | null = null;
+  #rival: { bpm: number; times: number } | null = null;
+  #edge: number | null = null;            // tempo to show for the newest stretch
   #home: Meter | null = null;             // what most of the song is in
   #seen = new Map<string, number>();      // how many updates running each new time signature has been found
   #settled = false;                       // a time signature has been earned; keeping it takes less
@@ -54,7 +56,7 @@ export class RhythmTracker {
 
   reset(): void {
     this.#curve = new OnsetCurve(this.#sr); this.#lock = new TempoLock(this.#curve.rate, this.#keepS); this.#onsets = []; this.#strength = []; this.#dropped = 0; this.#peakAll = this.#peakLow = 0;
-    this.#changes = []; this.#beats = []; this.#sections = []; this.#heard.clear(); this.#settled = false; this.#held = null; this.#home = null; this.#seen.clear();
+    this.#changes = []; this.#beats = []; this.#sections = []; this.#heard.clear(); this.#settled = false; this.#held = this.#rival = this.#edge = null; this.#home = null; this.#seen.clear();
   }
 
   get beats(): number[] { return this.#beats.map((b) => b.t); }
@@ -94,13 +96,19 @@ export class RhythmTracker {
     // a lull keeps the tempo and the time signature it interrupted
     const b = this.#beats[this.#beats.findLastIndex((q) => q.t <= sec + 0.05)];
     if (!b || sec - b.t > LULL_S) return { bpm: null, meter: null };
-    const pulse = b.section.bpm, meter = b.shown && sec - b.t > 2 ? this.#home : b.shown;
+    const pulse = b.section === this.#sections.at(-1) ? this.#edge : b.section.bpm, meter = b.shown && sec - b.t > 2 ? this.#home : b.shown;
+    if (!pulse) return { bpm: null, meter: null };
     return { bpm: meter?.unit === 8 && meter.beats % 3 ? pulse / 2 : pulse, meter };
   }
 
-  /** Beats from a moment on whose place in the bar is certain. */
+  /** Beats from a moment on whose place in the bar is certain. In a lull they are counted on at the tempo it interrupted. */
   beatsFrom(sec: number): BeatInBar[] {
-    return this.#beats.filter((b) => b.t >= sec && b.sure).map((b) => ({ t: b.t, bar: b.bar, at: b.at, ...signature(b.count, b.compound, b.section.bpm) }));
+    const out = this.#beats.filter((b) => b.sure).map((b): BeatInBar => ({ t: b.t, bar: b.bar, at: b.at, ...signature(b.count, b.compound, b.section.bpm) })), last = this.#beats.at(-1);
+    if (last?.sure) for (let k = 1, { bar, at } = last, step = 60 / last.section.bpm; last.t + k * step <= Math.min(this.#now, last.t + LULL_S); k++) {
+      at = (at + 1) % last.count; if (at === 0) bar++;
+      out.push({ t: last.t + k * step, bar, at, ...signature(last.count, last.compound, last.section.bpm) });
+    }
+    return out.filter((b) => b.t >= sec);
   }
 
   positionAt(sec: number): BarPosition | null {
@@ -112,16 +120,22 @@ export class RhythmTracker {
     return { bar: b.bar, beat: b.compound ? 3 * beat : beat };
   }
 
-  /** A tempo once shown stands until it is clearly off, or twice as many beats have confirmed a better figure. */
+  /**
+   * The tempo to show for the newest stretch. While that is young it must be found again and again before it shows, and once
+   * shown it stands until another has been found as often, or twice as many beats have confirmed a better figure.
+   */
   #hold(): void {
     // a few beats at the very end are no new tempo yet
-    const n = this.#sections.length, tail = this.#sections[n - 1], before = this.#sections[n - 2];
-    if (before && tail.from - before.to < 0.01 && this.#beats.filter((b) => b.section === tail).length < NEW_TEMPO_BEATS) { for (const b of this.#beats) if (b.section === tail) b.section = before; this.#sections.pop(); }
-    const last = this.#sections.at(-1)!, beats = this.#beats.filter((b) => b.section === last).length, h = this.#held;
-    if (h && Math.abs(last.from - h.from) < 2 && Math.abs(last.bpm / h.bpm - 1) < CLOSE && beats < 2 * h.beats) last.bpm = h.bpm; else this.#held = { from: last.from, bpm: last.bpm, beats };
+    const n = this.#sections.length, tail = this.#sections[n - 1], before = this.#sections[n - 2], size = (q: TempoSection): number => this.#beats.reduce((a, b) => a + +(b.section === q), 0);
+    if (before && tail.from - before.to < 0.01 && size(tail) < NEW_TEMPO_BEATS) { for (const b of this.#beats) if (b.section === tail) b.section = before; this.#sections.pop(); }
+    const last = this.#sections.at(-1)!, beats = size(last), h = this.#held, close = (a: number, b: number): boolean => Math.abs(a / b - 1) < CLOSE;
+    if (h && close(last.bpm, h.bpm)) { this.#rival = null; if (beats >= 2 * h.beats) this.#held = { bpm: last.bpm, beats }; else last.bpm = h.bpm; this.#edge = this.#held!.bpm; return; }
+    this.#rival = this.#rival && close(last.bpm, this.#rival.bpm) ? { bpm: last.bpm, times: this.#rival.times + 1 } : { bpm: last.bpm, times: 1 };
+    if (this.#rival.times >= AGREED || last.to - last.from >= SETTLED_S) { this.#held = { bpm: last.bpm, beats }; this.#rival = null; }
+    this.#edge = this.#held?.bpm ?? null;
   }
 
-  /** What to show at each beat: a new time signature has to last two bars. */
+  /** What to show at each beat: a new time signature has to last two bars, and an odd one to start with, four. */
   #show(): void {
     const tally = new Map<string, { n: number; meter: Meter }>(), same = (a: Meter, b: Meter): boolean => a.beats === b.beats && a.unit === b.unit;
     const seen = new Map<string, number>();
@@ -130,9 +144,10 @@ export class RhythmTracker {
       const b = this.#beats[i], meter = signature(b.count || 4, b.compound, b.section.bpm);
       let end = i;
       while (end < this.#beats.length && this.#beats[end].sure === b.sure && same(signature(this.#beats[end].count || 4, this.#beats[end].compound, this.#beats[end].section.bpm), meter)) end++;
-      if (b.sure && end - i >= (shown ? 2 : 0) * b.count) {
+      const odd = b.count >= 5;
+      if (b.sure && end - i >= (shown ? 2 : odd ? 4 : 0) * b.count) {
         // the newest bars may yet be read differently: a change there has to be found again and again before it shows
-        const fresh = shown && !same(shown, meter) && this.#now - this.#beats[end - 1].t < FRESH_S && !(this.#home && same(this.#home, meter)), key = `${meter.beats}/${meter.unit}`;
+        const fresh = (shown ? !same(shown, meter) : odd) && this.#now - this.#beats[end - 1].t < FRESH_S && !(this.#home && same(this.#home, meter)), key = `${meter.beats}/${meter.unit}`;
         if (fresh) seen.set(key, (this.#seen.get(key) ?? 0) + 1);
         if (!fresh || seen.get(key)! >= AGREED) shown = meter;
       }
