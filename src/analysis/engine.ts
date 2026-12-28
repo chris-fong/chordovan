@@ -14,7 +14,7 @@ import type { ChordLabel } from './types.ts';
 /** Seconds of sound the model reads, and how much of it must lie after a chord change before it is announced. */
 export const WINDOW_S = 5, LOOKAHEAD_S = 1.2;
 export const SILENCE_DB = -55;
-const WINDOW_FRAMES = Math.ceil((WINDOW_S * CQT_SR) / CQT_HOP), RETUNE_CENTS = 10, SETTLE_S = 0.5;
+const WINDOW_FRAMES = Math.ceil((WINDOW_S * CQT_SR) / CQT_HOP), RETUNE_CENTS = 10, SETTLE_S = 0.5, SHORTEST = 11;
 
 /** `id` stays the same when a chord is announced again with a better name. Times count from the last reset, in seconds. */
 /** What the panel shows besides chords, at one moment already heard. */
@@ -99,7 +99,10 @@ export class ChordEngine {
 
     const path = this.#decode(heard, firstFrame), out: ChordEvent[] = [];
     for (let f = Math.max(this.#committed, firstFrame); f < limit; f++) {
-      const state = path[f - firstFrame], open = this.#open;
+      const open = this.#open;
+      let state = path[f - firstFrame], end = f;
+      while (end - firstFrame < path.length && path[end - firstFrame] === state) end++;
+      if (open && end - f < SHORTEST && end - firstFrame < path.length && this.#recent.at(-1) === open.state) state = open.state;   // shorter than any beat
       this.#recent.push(state);
       if (state === open?.state) continue;
       // the first moment of a chord can still carry the last bass note or a 7th: same root, better name

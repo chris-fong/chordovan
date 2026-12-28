@@ -57,6 +57,10 @@ test('a bass that moves under a held chord is a new chord', async () => {
   const seen = await play(lateBass(2), new Scripted([{ from: 0, triad: G, bass: 7 }, { from: 2, triad: G, bass: 11 }]));
   expect(seen.map((e) => [e.text, e.revised])).toEqual([['G', false], ['G/B', false]]); expect(Math.abs(seen[1].startSec - 2)).toBeLessThan(0.15);
 });
+test('a flash of another chord, shorter than any beat, is not shown', async () => {
+  const seen = await play(join(bar(36, [60, 64, 67], 6)), new Scripted([{ from: 0, triad: C, bass: 0 }, { from: 3, triad: G, bass: 7 }, { from: 3.2, triad: C, bass: 0 }]));
+  expect(seen.map((e) => e.text)).toEqual(['C']);
+});
 test('silence is no chord, whatever the model says', async () => {
   const seen = await play(join(bar(36, [60, 64, 67]), new Float32Array(SR * 4)), new Scripted([{ from: 0, triad: C, bass: 0 }]));
   expect(seen.map((e) => e.text)).toEqual(['C', 'N.C.']); expect(Math.abs(seen[1].startSec - 2)).toBeLessThan(0.3);

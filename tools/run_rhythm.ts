@@ -14,3 +14,7 @@ for (let at = 0; at + STEP <= x.length; at += STEP) {
   const heard = (at + STEP) / RATE - 4, m = r.readingAt(heard).meter, bpm = r.readingAt(heard).bpm, line = `${m ? `${m.beats}/${m.unit}` : '-'} ${process.env.METRE_ONLY ? '' : bpm ? Math.round(bpm) : '-'}`;
   if (line !== last) { console.log(`${(+from + heard).toFixed(1).padStart(6)} s  ${line}`); last = line; }
 }
+if (process.env.FINAL) {
+  console.log('with the whole song heard:'); last = '';
+  for (let t = 0; t < x.length / RATE; t += 0.25) { const m = r.readingAt(t), line = `${m.meter ? `${m.meter.beats}/${m.meter.unit}` : '-'} ${m.bpm ? m.bpm.toFixed(1) : '-'}`; if (line !== last) { console.log(`${(+from + t).toFixed(1).padStart(6)} s  ${line}`); last = line; } }
+}
