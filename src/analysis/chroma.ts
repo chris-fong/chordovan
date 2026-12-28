@@ -11,6 +11,8 @@ export interface ChromaFrame {
   chroma: Float32Array;
   /** Level between 110 and 2000 Hz, dB re full scale. */
   levelDb: number;
+  /** Magnitude spectrum the frame came from. */
+  mag: Float32Array;
 }
 
 export class ChromaStream {
@@ -49,6 +51,8 @@ export class ChromaStream {
     }
   }
 
+  get fftSize(): number { return this.#fft.size; }
+
   push(x: Float32Array): ChromaFrame[] {
     const joined = new Float32Array(this.#buffer.length + x.length), n = this.#fft.size, out: ChromaFrame[] = [];
     joined.set(this.#buffer); joined.set(x, this.#buffer.length);
@@ -62,13 +66,13 @@ export class ChromaStream {
     const { re, im, size } = this.#fft.run(x, at, this.#window), lin = new Float32Array(12);
     let power = 0;
     for (let k = this.#band[0]; k <= this.#band[1]; k++) power += re[k] * re[k] + im[k] * im[k];
-    const mag = new Float64Array(re.length);
+    const mag = new Float32Array(re.length);
     for (let k = 0; k < mag.length; k++) mag[k] = Math.sqrt(re[k] * re[k] + im[k] * im[k]) * this.#amp;
     const sums = new Float64Array(12);
     for (const { bin, pc, w } of this.#bank) sums[pc] += w * mag[bin];
     lin.set(sums);
     const top = Math.max(...sums) + 1e-12, log = sums.map((v) => Math.log1p((GAMMA * v) / top));
     const length = Math.sqrt(log.reduce((a, v) => a + v * v, 0)) + 1e-12;
-    return { t: (this.#index++ * this.#hop + size / 2) / this.#sr, chromaLin: lin, chroma: Float32Array.from(log, (v) => v / length), levelDb: 10 * Math.log10(power * this.#power + 1e-20) };
+    return { t: (this.#index++ * this.#hop + size / 2) / this.#sr, chromaLin: lin, chroma: Float32Array.from(log, (v) => v / length), levelDb: 10 * Math.log10(power * this.#power + 1e-20), mag };
   }
 }
