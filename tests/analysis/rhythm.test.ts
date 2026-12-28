@@ -93,6 +93,10 @@ test('the beat keeps its place through a stretch played off the beat', () => {
   const { r } = listen({ ...a, audio }); for (const b of a.beats.filter((t) => t > to + 2 && t < a.beats.at(-1)! - 0.5)) expect(Math.min(...r.beats.map((q) => Math.abs(q - b))), `${b}`).toBeLessThan(0.05);
   for (const b of a.beats.filter((t) => t > from + 1 && t < to - 1)) expect(Math.min(...r.beats.map((q) => Math.abs(q - b))), `${b}`).toBeLessThan(0.05);
 });
+test('with the whole song there, beats are even though the players are not', () => {
+  const g = groove(bars(32, 4), (t) => 120 * (1 + 0.05 * Math.sin(37 * t))), r = new RhythmTracker(SR); r.push(g.audio); for (const c of g.changes) r.noteChordChange(c, 1); r.update(true);
+  const t = r.beats.slice(4, -4), gaps = t.slice(1).map((v, i) => v - t[i]); expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(0.016);
+});
 describe('the moment a tempo changes', () => {
   // the bar before may be silent, soft, or a drum fill: the change belongs to the first beat of the new tempo all the same
   test.each<[number, number, string]>([[153, 120, 'plain'], [153, 120, 'soft'], [120, 153, 'silent'], [140, 90, 'silent'], [153, 120, 'silent'], [90, 140, 'soft'], [80, 120, 'plain']])('%i to %i, the bar before %s', (a, b, before) => {

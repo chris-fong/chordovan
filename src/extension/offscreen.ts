@@ -1,4 +1,5 @@
 import { clampSemitones } from '../analysis/transpose.ts';
+import { Clicker } from '../audio/clicker.ts';
 import type { Captured, FromProcessor, ToProcessor } from '../audio/delayProcessor.ts';
 import { PitchShift } from '../audio/pitchShift.ts';
 import { CaptureWatch } from './captureWatch.ts';
@@ -155,6 +156,7 @@ class Host {
   #page: chrome.runtime.Port | null = null;
   #live: Player | null = null;
   #transposer: Transposer | null = null;
+  #clicker: Clicker | null = null;            // here and not in the page, so that clicks are never recorded, delayed or transposed
   #semitones = 0;
   #runs: { key: string; list: Uint8Array[][] } = { key: '', list: [] };
   #ended = false;
@@ -178,6 +180,7 @@ class Host {
     else if (m.type === 'live') void this.#goLive();
     else if (m.type === 'find') this.#ask({ type: 'find', key: m.key });
     else if (m.type === 'hush') void chrome.runtime.sendMessage({ to: 'background', type: 'hush', tabId: this.#tabId, on: m.on } satisfies ToBackground);
+    else if (m.type === 'clicks') { if (m.on) (this.#clicker ??= new Clicker()).play(m.clicks, m.drop, m.volume); else { this.#clicker?.close(); this.#clicker = null; } }
     else if (m.type === 'piece') void this.#piece(m);
     else if (m.type === 'transpose' && !this.#live) this.#transpose(clampSemitones(m.semitones));
     else { if (m.type === 'transpose') this.#semitones = clampSemitones(m.semitones); this.#live?.fromPage(m); }
@@ -216,7 +219,7 @@ class Host {
   end(): void {
     if (this.#ended) return;
     this.#ended = true;
-    this.#live?.end(); this.#transposer?.end();
+    this.#live?.end(); this.#transposer?.end(); this.#clicker?.close();
     // give the song maps a moment to be written before this page is closed
     const close = (): void => { clearTimeout(timer); void chrome.runtime.sendMessage({ to: 'background', type: 'ended', tabId: this.#tabId } satisfies ToBackground); }, timer = setTimeout(close, SAVE_LIMIT_MS);
     this.#worker.onmessage = ({ data }: MessageEvent<{ type: string }>) => { if (data.type === 'saved') close(); };

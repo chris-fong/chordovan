@@ -20,20 +20,36 @@ try {
     const r = await at(`(() => { const p = make('${view}', ${beats}, ${every}, ${!!plain}), box = p.root.querySelector('.panel'), bad = []; let least = 99;
       for (let s = 0.1; s < 20; s += 0.37) { p.draw(s); for (const e of box.querySelectorAll('.chord, .measure, .top, .info')) if (e.offsetParent !== null && e.scrollWidth > e.clientWidth + 1 && !(${view === 'chart' && !plain && every < 1} && getComputedStyle(e).overflowX === 'hidden')) bad.push(e.className + ' ' + e.textContent + ' ' + (e.scrollWidth - e.clientWidth)); for (const e of box.querySelectorAll('.chord, .written')) if (e.offsetParent !== null && e.textContent) least = Math.min(least, parseFloat(getComputedStyle(e).fontSize)); }
       const o = [box.offsetWidth, box.offsetHeight, bad.slice(0, 3), least, getComputedStyle(box).display, getComputedStyle(box.querySelector('.key')).fontSize]; self.last?.panel.unmount(); self.last = p; return o; })()`);
-    check(`${view}, ${beats} beats, a chord every ${every} s: fits`, r[0] === 480 && r[1] === 196 && r[2].length === 0 && r[3] >= 10, JSON.stringify(r)); await sleep(250);
-    if (shots) { const { data } = await chrome.send('Page.captureScreenshot', { format: 'png', clip: { x: 480, y: 0, width: 520, height: 240, scale: 2 } }, page.session); writeFileSync(join(shots, `panel-${view}-${beats}-${every}.png`), Buffer.from(data, 'base64')); }
+    check(`${view}, ${beats} beats, a chord every ${every} s: fits`, r[0] === 512 && r[1] === 196 && r[2].length === 0 && r[3] >= 10, JSON.stringify(r)); await sleep(250);
+    if (shots) { const { data } = await chrome.send('Page.captureScreenshot', { format: 'png', clip: { x: 460, y: 0, width: 540, height: 240, scale: 2 } }, page.session); writeFileSync(join(shots, `panel-${view}-${beats}-${every}.png`), Buffer.from(data, 'base64')); }
   }
   // whatever the panel says must stand clear of the bars above it, and inside the panel
   for (const [status, view] of [['paused', 'chart'], ['slow', 'chart'], ['paused', 'now'], ['reading', 'now'], ['advert', 'now'], ['refresh', 'now']]) {
     const r = await at(`(() => { self.last?.panel.unmount(); const p = self.last = make('${view}', 4, 2, true); p.panel.setStatus('${status}', 'Test'); p.panel.progress(0.6); p.draw(9); const q = (c) => p.root.querySelector(c).getBoundingClientRect(), b = q('.panel'), s = q('.status'), bars = [...p.root.querySelectorAll('.measure')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().bottom); return { text: p.root.querySelector('.status').textContent, gap: bars.length ? s.top - Math.max(...bars) : null, under: b.bottom - s.bottom, right: b.right - s.right }; })()`);
     check(`${status}, ${view}: the text has room`, (r.gap === null || r.gap >= 3) && (!r.text || (r.under >= 6 && r.right >= 8)), JSON.stringify(r)); await sleep(350);
-    if (shots) { const { data } = await chrome.send('Page.captureScreenshot', { format: 'png', clip: { x: 480, y: 0, width: 520, height: 240, scale: 2 } }, page.session); writeFileSync(join(shots, `panel-${status}-${view}.png`), Buffer.from(data, 'base64')); }
+    if (shots) { const { data } = await chrome.send('Page.captureScreenshot', { format: 'png', clip: { x: 460, y: 0, width: 540, height: 240, scale: 2 } }, page.session); writeFileSync(join(shots, `panel-${status}-${view}.png`), Buffer.from(data, 'base64')); }
   }
+  await at('(last.panel.unmount(), last = make("now", 4, 2), last.root.querySelector(".metronome").click(), last.draw(8.1), 1)'); await sleep(300);
+  const hang = async (s) => at(`(last.draw(${s}), last.root.querySelector('.needle').style.transform)`), a1 = await hang(8), a2 = await hang(8.25), a3 = await hang(8.5); check('the needle is at one end on a beat, upright between, at the other end on the next', a1 === 'rotate(24deg)' && /rotate\(-?0deg\)/.test(a2) && a3 === 'rotate(-24deg)', `${a1} ${a2} ${a3}`);
+  check('and nothing eases it', (await at('last.root.querySelector(".needle").getAnimations().length')) === 0);
+  if (shots) { const { data } = await chrome.send('Page.captureScreenshot', { format: 'png', clip: { x: 460, y: 0, width: 540, height: 240, scale: 2 } }, page.session); writeFileSync(join(shots, 'panel-metronome.png'), Buffer.from(data, 'base64')); }
+  await at('(last.root.querySelector(".metronome").click(), 1)');
+  // the settings card
+  await at('(last.panel.unmount(), last = make("chart", 4, 2, true), last.draw(9), last.root.querySelector(".gear").click(), 1)'); await sleep(60); const growing = await at('getComputedStyle(last.root.querySelector(".settings")).scale'); await sleep(300);
+  const card = () => at(`(() => { const p = last.root.querySelector('.panel').getBoundingClientRect(), c = last.root.querySelector('.settings'), r = c.getBoundingClientRect(), s = getComputedStyle(c); return { below: r.top - p.bottom, right: p.right - r.right, h: r.height, w: r.width, open: s.visibility === 'visible' && s.opacity === '1', inert: c.inert, wide: [...c.querySelectorAll('.setting')].some((e) => e.scrollWidth > e.clientWidth + 1) }; })()`), open = await card();
+  check('the gear opens the card under the panel', open.open && !open.inert && Math.abs(open.below - 8) < 1 && Math.abs(open.right) < 1 && !open.wide && open.h < 250 && +growing > 0.96 && +growing <= 1, `${JSON.stringify(open)} at 60 ms: ${growing}`);
+  if (shots) { const { data } = await chrome.send('Page.captureScreenshot', { format: 'png', clip: { x: 460, y: 0, width: 540, height: 480, scale: 2 } }, page.session); writeFileSync(join(shots, 'panel-settings.png'), Buffer.from(data, 'base64')); }
+  const grab = await at('(() => { const r = last.root.querySelector(".volume").getBoundingClientRect(); return [r.x, r.y + r.height / 2, r.width]; })()'), was = await at('last.root.querySelector(".panel").getBoundingClientRect().x');
+  await mouse('mousePressed', grab[0] + grab[2] * 0.6, grab[1]); for (let i = 1; i <= 5; i++) await mouse('mouseMoved', grab[0] + grab[2] * (0.6 - i * 0.08), grab[1]); await mouse('mouseReleased', grab[0] + grab[2] * 0.2, grab[1]); await sleep(60);
+  const vol = +(await at('last.root.querySelector(".volume").value')); check('the volume slider slides, and does not drag the panel', vol > 12 && vol < 30 && (await at('last.root.querySelector(".panel").getBoundingClientRect().x')) === was, `${vol}`);
+  await mouse('mousePressed', 60, 300); await mouse('mouseReleased', 60, 300); await sleep(200); check('a click elsewhere closes it', !(await card()).open && (await card()).inert);
+  await at('(last.root.querySelector(".gear").click(), 1)'); await sleep(250); await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' }, page.session); await sleep(200); check('so does Escape', !(await card()).open);
+  await at('(last.panel.unmount(), last = make("now", 4, 2), 1)'); await sleep(200);
   const box = () => at('(() => { const r = last.root.querySelector(".panel").getBoundingClientRect(); return [r.x, r.y]; })()');
   await at('(last.panel.unmount(), last = make("now", 4, 2), 1)'); await sleep(400);
   check('a chord change starts no animation', (await at('(last.draw(2.1), last.root.querySelector(".now").getAnimations().length + last.root.querySelector(".row").getAnimations({ subtree: true }).length)')) === 0);
   check('chords are not read out, status is', await at('!last.root.querySelector(".now").closest("[aria-live],[role=status]") && last.root.querySelector(".status").getAttribute("role") === "status"'));
-  const [x0, y0] = await box(); check('opens in the top right corner', Math.abs(x0 + 480 + 16 - (await at('innerWidth'))) < 1 && y0 === 16, `${x0}, ${y0}`);
+  const [x0, y0] = await box(); check('opens in the top right corner', Math.abs(x0 + 512 + 16 - (await at('innerWidth'))) < 1 && y0 === 16, `${x0}, ${y0}`);
   await mouse('mousePressed', x0 + 200, y0 + 100); for (let i = 1; i <= 10; i++) { await mouse('mouseMoved', x0 + 200 - i * 20, y0 + 100 + i * 15); }
   await sleep(40); const [x1, y1] = await box(); check('follows the pointer exactly', Math.abs(x1 - (x0 - 200)) < 1 && Math.abs(y1 - (y0 + 150)) < 1, `${x1 - x0}, ${y1 - y0}`);
   await sleep(150); await mouse('mouseReleased', x0, y0 + 250); await sleep(500); const [x2, y2] = await box(); check('put down gently, it stays', Math.abs(x2 - x1) < 1 && Math.abs(y2 - y1) < 1, `${x2 - x1}, ${y2 - y1}`);
@@ -41,9 +57,11 @@ try {
   const [xa] = await box(); await mouse('mousePressed', xa + 100, y2 + 100); await sleep(120); const [xb] = await box(); await sleep(120); const [xc] = await box(); check('a flick carries on, and can be caught', xa > x2 + 235 && Math.abs(xb - xc) < 1, `flicked to ${xa.toFixed(0)}, held at ${xc.toFixed(0)}`);
   await mouse('mouseReleased', xa + 100, y2 + 100); await sleep(700);
   await mouse('mousePressed', xc + 100, y2 + 100); for (let i = 1; i <= 8; i++) await mouse('mouseMoved', xc + 100 + i * 60, y2 + 100 - i * 60); await mouse('mouseReleased', xc + 580, y2 - 380); await sleep(1100);
-  const [xe, ye] = await box(), w = await at('innerWidth'); check('thrown out, it comes to rest inside', xe >= 16 && xe + 480 <= w - 15 && ye >= 15.9, `${xe.toFixed(0)}, ${ye.toFixed(0)}`);
+  const [xe, ye] = await box(), w = await at('innerWidth'); check('thrown out, it comes to rest inside', xe >= 16 && xe + 512 <= w - 15 && ye >= 15.9, `${xe.toFixed(0)}, ${ye.toFixed(0)}`);
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 420, deviceScaleFactor: 1, mobile: false }, page.session); await sleep(900);
-  const [xf, yf] = await box(); check('a smaller window pulls it in', xf >= 16 && xf + 480 <= 625 && yf + 196 <= 405, `${xf.toFixed(0)}, ${yf.toFixed(0)}`);
+  const [xf, yf] = await box(); check('a smaller window pulls it in', xf >= 16 && xf + 512 <= 625 && yf + 196 <= 405, `${xf.toFixed(0)}, ${yf.toFixed(0)}`);
+  await mouse('mousePressed', xf + 200, yf + 100); for (let i = 1; i <= 6; i++) await mouse('mouseMoved', xf + 200, yf + 100 + i * 40); await sleep(150); await mouse('mouseReleased', xf + 200, yf + 340); await sleep(700);
+  await at('(last.root.querySelector(".gear").click(), 1)'); await sleep(250); const high = await card(); check('near the bottom the card opens upwards', high.open && high.below < -196, `${high.below.toFixed(0)}`); await at('(last.root.querySelector(".gear").click(), 1)'); await sleep(200);
   await chrome.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }, page.session);
   await mouse('mousePressed', xf + 100, yf + 100); for (let i = 1; i <= 5; i++) await mouse('mouseMoved', xf + 100 - i * 5, yf + 100 + i * 5); await mouse('mouseReleased', xf + 75, yf + 125);
   const r1 = await box(); await sleep(50); const r2 = await box(); check('reduced motion: no spring', r1[0] === r2[0] && r1[1] === r2[1], `${r1} ${r2}`);
@@ -51,6 +69,6 @@ try {
   const full = await at('(() => { const r = last.root.querySelector(".panel").getBoundingClientRect(), e = document.elementFromPoint(r.x + 200, r.y + 100); return [!!document.fullscreenElement, e === last.root.host, e?.id || e?.tagName, r.x, r.y, innerWidth, innerHeight, last.root.host.matches(":popover-open")]; })()');
   check('stays on top in full screen', full[0] && full[1], JSON.stringify(full));
   await at('(document.exitFullscreen(), 1)'); await sleep(400); check('and comes back out', await at('last.root.host.parentNode === document.documentElement && last.root.host.matches(":popover-open")'));
-  await at('(last.root.querySelectorAll("button").forEach((b) => b.click()), 1)'); check('every button answers', JSON.stringify(await at('last.log.filter((x) => typeof x !== "object")')) === '[-1,0,1,"now","chart","close"]', JSON.stringify(await at('last.log.filter((x) => typeof x !== "object")')));
+  await at('(last.root.querySelectorAll("button").forEach((b) => b.click()), 1)'); check('every button answers', JSON.stringify(await at('last.log.filter((x) => typeof x !== "object")')) === '[-1,0,1,"100 0 0.6","now","chart","close","000 0 0.6","000 1 0.6","010 1 0.6","011 1 0.6"]', JSON.stringify(await at('last.log.filter((x) => typeof x !== "object")')));
 } catch (e) { console.error('ERROR', e); failed++; } finally { await chrome.close(); site.close(); rmSync(folder, { recursive: true, force: true }); }
 process.exitCode = failed ? 1 : 0;

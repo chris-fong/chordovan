@@ -50,6 +50,16 @@ function spell(c: ChordLabel, key: Key | null): ChordParts {
   return { root, quality: suffix(c.quality), bass: c.bass === c.root ? null : spellBass(root, c.root, c.bass, c.quality) };
 }
 
+/** The plain triad under a chord: Dmaj9 is D, Em7 is Em. Suspended, diminished and augmented chords keep their name. */
+export const simple = (q: Quality): Quality => (/^(dim|m7b5)/.test(q) ? 'dim' : /aug|#5/.test(q) ? 'aug' : /sus4/.test(q) ? 'sus4' : q === 'sus2' ? 'sus2' : /^m(?!aj)/.test(q) ? 'min' : 'maj');
+
+/** The same chord as a number: 1 on the home note of the key, or of its relative major in a minor key, as hymn books count. */
+export function numberParts(c: ChordLabel, key: Key): ChordParts {
+  const home = key.mode === 'major' ? key.tonic : (key.tonic + 3) % 12, down = (pc: number): number => (pc - home + 12) % 12;
+  const p = spell({ ...c, root: down(c.root), bass: down(c.bass) }, { tonic: 0, mode: 'major' }), number = (n: string): string => signs(n.slice(1)) + (LETTERS.indexOf(n[0]) + 1);
+  return { root: number(p.root), quality: signs(p.quality), bass: p.bass && number(p.bass) };
+}
+
 export function formatChord(c: ChordLabel | null, key: Key | null): string {
   if (!c) return 'N.C.';
   const p = spell(c, key);

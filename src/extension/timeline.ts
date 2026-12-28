@@ -1,8 +1,8 @@
 import type { ChordEvent } from '../analysis/engine.ts';
 import type { KeyReading } from '../analysis/keyTracker.ts';
-import { chordParts, formatChord } from '../analysis/names.ts';
+import { chordParts, formatChord, numberParts, simple } from '../analysis/names.ts';
 import { spellingKey, transposeChord, transposeKey } from '../analysis/transpose.ts';
-import type { ChordLabel, ChordParts } from '../analysis/types.ts';
+import type { ChordLabel, ChordParts, Key } from '../analysis/types.ts';
 
 /** A chord ready to show. `parts` is null for N.C. */
 export interface ChordView { id: number; startSec: number; name: string; parts: ChordParts | null }
@@ -18,6 +18,9 @@ export class Timeline {
   #events: ChordEvent[] = [];
   #key: KeyReading | null = null;
   #transpose = 0;
+  #detailed = false;
+  #numbers = false;
+  #keys: { t: number; key: KeyReading | null }[] = [];       // where the whole song is known: its keys, one after another
   #views: ChordView[] | null = null;
 
   get size(): number { return this.#events.length; }
@@ -27,8 +30,15 @@ export class Timeline {
   hearKey(k: KeyReading | null): void { if (k && !(k.key === null && k.signature === this.#key?.signature)) this.key = k; }
   set transpose(n: number) { this.#transpose = n; this.#views = null; }
 
+  /** Dmaj9, or just D. */
+  set detailed(on: boolean) { this.#detailed = on; this.#views = null; }
+  /** Numbers in the key instead of letters, once the key is known. */
+  set numbers(on: boolean) { this.#numbers = on; this.#views = null; }
+  /** Every key of a song read whole, so that each chord is written in its own. */
+  set keys(list: { t: number; key: KeyReading | null }[]) { this.#keys = list; this.#views = null; }
+
   /** Forgets everything; from now on only news of this stretch of audio counts. */
-  reset(epoch: number): void { this.#epoch = epoch; this.#events = []; this.#key = null; this.#views = null; }
+  reset(epoch: number): void { this.#epoch = epoch; this.#events = []; this.#key = null; this.#keys = []; this.#views = null; }
 
   add(epoch: number, events: ChordEvent[]): void {
     if (epoch !== this.#epoch || !events.length) return;
@@ -46,7 +56,9 @@ export class Timeline {
   /** All chords as shown: neighbours that read the same are one. */
   get chords(): ChordView[] {
     if (this.#views) return this.#views;
-    const key = spellingKey(this.key), out: ChordView[] = [], merged: ChordEvent[] = [];
+    const usual = spellingKey(this.key), out: ChordView[] = [], merged: ChordEvent[] = [];
+    let written: string | null = null;
+    const keyAt = (sec: number): Key | null => { const k = this.#keys.findLast((q) => q.key && q.t <= sec + 0.05)?.key; return k ? spellingKey(transposeKey(k, this.#transpose)) : usual; };
     this.#events.forEach((e, i) => {
       const before = merged.at(-1), end = this.#events[i + 1]?.startSec ?? Infinity;
       if (before && akin(before.label, e.label)) {
@@ -56,8 +68,11 @@ export class Timeline {
       merged.push(e);
     });
     for (const e of merged) {
-      const label = transposeChord(e.label, this.#transpose), name = formatChord(label, key);
-      if (name !== out.at(-1)?.name) out.push({ id: e.id, startSec: e.startSec, name, parts: label && chordParts(label, key) });
+      const label = transposeChord(e.label && (this.#detailed ? e.label : { ...e.label, quality: simple(e.label.quality) }), this.#transpose), key = keyAt(e.startSec), parts = label && (this.#numbers && key ? numberParts(label, key) : chordParts(label, key));
+      const name = parts && this.#numbers && key ? parts.root + (parts.quality && ` ${parts.quality}`) + (parts.bass ? `/${parts.bass}` : '') : formatChord(label, key);
+      // told apart by their letters: 1 in the old key and 1 in the new are two chords
+      const letters = formatChord(label, key); if (letters === written) continue;
+      written = letters; out.push({ id: e.id, startSec: e.startSec, name, parts });
     }
     return (this.#views = out);
   }

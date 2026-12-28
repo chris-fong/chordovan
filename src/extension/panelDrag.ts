@@ -33,7 +33,7 @@ export class Drag {
   #draw(): void { this.#box.style.translate = `${this.#at.x}px ${this.#at.y}px`; }
 
   #down(e: PointerEvent): void {
-    if (this.#held || e.button !== 0 || (e.composedPath()[0] as Element).closest?.('button')) return;
+    if (this.#held || e.button !== 0 || (e.composedPath()[0] as Element).closest?.('button, .settings')) return;
     cancelAnimationFrame(this.#frame);
     this.#box.setPointerCapture(e.pointerId); this.#box.classList.add('dragging');
     this.#held = { id: e.pointerId, dx: e.clientX - this.#at.x, dy: e.clientY - this.#at.y, log: [[e.timeStamp, e.clientX, e.clientY]] };

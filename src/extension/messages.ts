@@ -2,13 +2,14 @@ import type { ChordEvent } from '../analysis/engine.ts';
 import type { KeyReading } from '../analysis/keyTracker.ts';
 import type { BeatInBar, Meter } from '../analysis/rhythm.ts';
 import type { Piece } from '../songs/songMap.ts';
+import type { Click } from './clickPlanner.ts';
 import type { MediaEventName } from './session.ts';
 
 /** Playback delay where a song cannot be read beforehand, in seconds. */
 export const DELAY_S = 4;
 export const PORT = 'chords';
 
-export type Status = 'listening' | 'playing' | 'paused' | 'slow' | 'blocked' | 'failed' | 'reading' | 'advert' | 'refresh' | 'idle' | 'off';
+export type Status = 'listening' | 'playing' | 'paused' | 'slow' | 'blocked' | 'failed' | 'reading' | 'advert' | 'refresh' | 'idle' | 'counting' | 'off';
 
 /** A song read from end to end. Times are the player's own. */
 export type WholeSong = Omit<Piece, 'prints'>;
@@ -30,6 +31,8 @@ export type CaptureReply = { streamId: string } | { error: string };
 export type FromPage = { type: 'live' }
   /** A song that can be read whole: is it known already? If not, its sound follows in pieces, as base64. `run` numbers unbroken stretches. */
   | { type: 'find'; key: string; title: string } | { type: 'piece'; key: string; title: string; run: number; data: string; last: boolean; whole: boolean }
+  /** The metronome: clicks to come, and whether those planned before are off. `on` false puts it away. */
+  | { type: 'clicks'; on: boolean; drop: boolean; clicks: Click[]; volume: number }
   | { type: 'hush'; on: boolean } | { type: 'media'; event: MediaEventName } | { type: 'playing'; value: boolean | null } | { type: 'transpose'; semitones: number } | { type: 'title'; text: string; sure: boolean } | { type: 'close' };
 /**
  * What is known around the moment being heard. `events` is every chord, or null when none has changed since last time. Times are seconds since the start of this stretch of audio. Key, tempo and

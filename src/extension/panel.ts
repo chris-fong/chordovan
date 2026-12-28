@@ -5,16 +5,18 @@ import { el } from './draw.ts';
 import { NowView } from './nowView.ts';
 import css from './panel.css?inline';
 import { Drag, type Place } from './panelDrag.ts';
+import { DEFAULTS, type Settings } from './settings.ts';
+import { SettingsCard } from './settingsCard.ts';
 import { SteadyText } from './steadyText.ts';
 import type { ChordView, Moment } from './timeline.ts';
 import type { Status } from './messages.ts';
 
 export type View = 'now' | 'chart';
-export interface PanelState { moment: Moment; strip: BarStrip | null; measures: () => Measure<ChordView>[]; key: string; bpm: number | null; dotted: boolean; meter: string; /** Known from the whole song, so labels change at once, on the beat. */ certain?: boolean }
-export interface PanelHandlers { close(): void; transpose(semitones: number): void; view(v: View): void; moved(p: Place): void }
+export interface PanelState { moment: Moment; strip: BarStrip | null; /** Where the metronome's pendulum hangs, -1 to 1. */ swing?: number | null; measures: () => Measure<ChordView>[]; key: string; bpm: number | null; dotted: boolean; meter: string; /** Known from the whole song, so labels change at once, on the beat. */ certain?: boolean }
+export interface PanelHandlers { close(): void; transpose(semitones: number): void; settings(s: Settings, still: boolean): void; view(v: View): void; moved(p: Place): void }
 
-const EXIT_MS = 150, LASTS_MS = 1000;
-const LABELS: Partial<Record<Status, string>> = { listening: 'Listening ahead...', reading: 'Analyzing...', advert: 'Waiting for the advert to end', idle: 'Waiting for a song', paused: 'Paused', slow: 'Falling behind' };
+const CARD_PX = 250, SWING_DEG = 24, EXIT_MS = 150, LASTS_MS = 1000;
+const LABELS: Partial<Record<Status, string>> = { listening: 'Listening ahead...', reading: 'Analyzing...', advert: 'Waiting for the advert to end', idle: 'Waiting for a song', paused: 'Paused', counting: 'Counting in...', slow: 'Falling behind' };
 /** States without chords to show. */
 const EMPTY: readonly Status[] = ['listening', 'reading', 'advert', 'idle', 'blocked', 'failed', 'refresh', 'off'], MESSAGES: readonly Status[] = ['blocked', 'failed', 'refresh'];
 
@@ -30,6 +32,9 @@ export class Panel {
   readonly #amount = el('button', 'amount');
   readonly #less = el('button', 'step', '\u2212');
   readonly #more = el('button', 'step', '+');
+  readonly #metronome = el('button', 'metronome');
+  readonly #gear = el('button', 'gear');
+  readonly #card: SettingsCard;
   readonly #views = { now: el('button', '', 'Now'), chart: el('button', '', 'Chart') };
   readonly #status = el('span', 'status');
   readonly #wait = el('div', 'wait');
@@ -42,8 +47,8 @@ export class Panel {
   #semitones = 0;
   #state: Status = 'off';
 
-  constructor(on: PanelHandlers, { view = 'now' as View, waitSec = 4, version = '' } = {}) {
-    this.#on = on; this.#view = view; this.#waitSec = waitSec;
+  constructor(on: PanelHandlers, { view = 'now' as View, waitSec = 4, version = '', settings = DEFAULTS } = {}) {
+    this.#on = on; this.#card = new SettingsCard(settings, (s, still) => this.#apply(s, still)); this.#view = view; this.#waitSec = waitSec;
     const top = el('div', 'top'), info = el('span', 'info'), tools = el('span', 'tools'), foot = el('div', 'foot'), stepper = el('span', 'transpose'), views = el('span', 'view'), close = el('button', 'close');
     this.#box.setAttribute('aria-label', 'Chords');
     stepper.setAttribute('role', 'group'); stepper.setAttribute('aria-label', 'Transpose'); stepper.append(this.#less, this.#amount, this.#more);
@@ -53,11 +58,15 @@ export class Panel {
     for (const v of ['now', 'chart'] as const) this.#views[v].addEventListener('click', () => this.#choose(v));
     close.setAttribute('aria-label', 'Turn off chords'); close.title = version ? `Turn off chords (version ${version})` : 'Turn off chords'; close.addEventListener('click', () => on.close());
     close.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>';
-    info.append(this.#info.key, stepper, this.#info.bpm, this.#info.meter); tools.append(views, close); top.append(info, tools);
+    this.#metronome.innerHTML = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6.5L3.75 15.75h10.5L12 6.5"/><path class="needle" d="M9 13V2"/></svg>';
+    this.#metronome.append(this.#info.bpm); this.#metronome.addEventListener('click', () => { this.#card.settings = { ...this.#card.settings, metronome: !this.#card.settings.metronome }; this.#apply(this.#card.settings, true); });
+    this.#gear.innerHTML = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="5" stroke-width="1.5"/><circle cx="9" cy="9" r="6.6" stroke-width="2.2" stroke-dasharray="2.3 2.884" stroke-dashoffset="1.15"/><circle cx="9" cy="9" r="1.9" stroke-width="1.5"/></svg>';
+    this.#gear.setAttribute('aria-label', 'Settings'); this.#gear.title = 'Settings'; this.#gear.addEventListener('click', () => this.#open(!this.#card.root.classList.contains('open')));
+    info.append(this.#info.key, stepper, this.#metronome, this.#info.meter); tools.append(views, this.#gear, close); top.append(info, tools);
     this.#status.setAttribute('role', 'status'); this.#wait.append(this.#fill); foot.append(this.#now.bar, this.#wait, this.#status);
     // a click must not leave a button holding the keyboard: the space bar belongs to the player
-    this.#box.addEventListener('mousedown', (e) => e.preventDefault());
-    this.#box.append(top, this.#now.row, this.#chart.root, foot);
+    this.#box.addEventListener('mousedown', (e) => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); });
+    this.#box.append(top, this.#now.row, this.#chart.root, foot, this.#card.root);
     const style = el('style'); style.textContent = css;
     this.#root.append(style, this.#box);
     this.#mark();
@@ -71,6 +80,7 @@ export class Panel {
     doc.documentElement.append(this.#host);
     this.#rise();
     doc.addEventListener('fullscreenchange', this.#rise);
+    doc.addEventListener('pointerdown', this.#outside, true); doc.addEventListener('keydown', this.#escape, true);
     this.#drag = new Drag(this.#box, place, (p) => this.#on.moved(p));
   }
 
@@ -89,7 +99,8 @@ export class Panel {
 
   unmount(): void {
     this.#drag?.end();
-    this.#host.ownerDocument.removeEventListener('fullscreenchange', this.#rise);
+    const doc = this.#host.ownerDocument;
+    doc.removeEventListener('fullscreenchange', this.#rise); doc.removeEventListener('pointerdown', this.#outside, true); doc.removeEventListener('keydown', this.#escape, true);
     this.#box.classList.add('closed');
     setTimeout(() => this.#host.remove(), EXIT_MS);
   }
@@ -126,6 +137,7 @@ export class Panel {
     else { this.#now.chords(s.moment); this.#now.strip(s.strip, this.#still.matches); }
     const wants = this.#view === 'chart' && !chart && this.#state === 'playing' ? 'No steady beat' : (LABELS[this.#state] ?? '');
     if (this.#status.textContent !== wants) this.#status.textContent = wants;
+    if (this.#card.settings.metronome && !this.#still.matches) this.#hang(s.swing ?? 0);
     const now = performance.now(), steady = (t: SteadyText, v: string): string => (s.certain ? t.set(v) : t.take(v, now));
     this.#text(this.#info.key, steady(this.#steady.key, s.key)); this.#text(this.#info.meter, steady(this.#steady.meter, s.meter));
     this.#text(this.#info.bpm, steady(this.#steady.bpm, s.bpm === null ? '' : `\u2669${s.dotted ? '.' : ''} ${Math.round(s.bpm)}`));
@@ -133,12 +145,26 @@ export class Panel {
 
   #text(e: HTMLElement, t: string): void { if (e.textContent !== t) e.textContent = t; }
 
+  /** Whether songs can be counted in: only where the player waits for us. */
+  set countable(on: boolean) { this.#card.countable = on; }
+  readonly #outside = (e: Event): void => { if (!e.composedPath().includes(this.#host)) this.#open(false); };
+  readonly #escape = (e: KeyboardEvent): void => { if (e.key === 'Escape') this.#open(false); };
+  #open(on: boolean): void {
+    const r = this.#box.getBoundingClientRect(), room = r.bottom + CARD_PX <= innerHeight;
+    this.#card.open(on, !room && r.top > innerHeight - r.bottom); this.#gear.setAttribute('aria-expanded', String(on));
+  }
+  #apply(s: Settings, still: boolean): void { this.#mark(); if (!s.metronome) this.#hang(0); this.#on.settings(s, still); }
+  /** Set on the needle itself, every frame, from the place in the song: no easing, or it would lag the beat. */
+  #hang(swing: number): void { this.#metronome.querySelector<SVGElement>('.needle')!.style.transform = `rotate(${(swing * SWING_DEG).toFixed(1)}deg)`; }
+
   #choose(v: View): void { this.#view = v; this.#mark(); this.#on.view(v); }
   #shift(n: number): void { const to = Math.max(-12, Math.min(12, n)); if (to === this.#semitones) return; this.#semitones = to; this.#steady.key.clear(); this.#mark(); this.#on.transpose(to); }
 
   #mark(): void {
     this.#box.dataset.view = this.#view;
     for (const v of ['now', 'chart'] as const) this.#views[v].setAttribute('aria-pressed', String(v === this.#view));
+    const ticking = this.#card.settings.metronome;
+    this.#metronome.setAttribute('aria-pressed', String(ticking)); this.#metronome.setAttribute('aria-label', 'Metronome'); this.#metronome.title = ticking ? 'Metronome off' : 'Metronome on';
     const n = this.#semitones;
     this.#amount.textContent = n > 0 ? `+${n}` : n < 0 ? `\u2212${-n}` : '0';
     this.#amount.classList.toggle('on', n !== 0);

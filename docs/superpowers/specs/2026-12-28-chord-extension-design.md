@@ -16,7 +16,8 @@ Why: Chord AI puts advanced chords behind a paywall and shows `G` when `G/B` is 
 - Chords appear on time on the first listen: the whole song is read first, in seconds. **[Chris, 2026-12-28]** Where that is impossible, playback is buffered by 4 s.
 - Charts are saved per song, so a replay shows a synced timeline with upcoming chords. **[Chris]**
 - Works on browser music streaming sites such as YouTube and Spotify. **[Chris]**
-- Standard chord set by default; a switch adds jazz chords, labelled as possibly less accurate. **[Chris]**
+- Chords are simple by default (D, Em, slash bass included); a switch shows them in full (Dmaj9, Em7, m7♭5, 7♯5). Another shows numbers in the key instead of letters, off by default. **[Chris, 2026-12-28]**
+- A play-along metronome with volume and count-in, accented on beat 1. **[Chris, 2026-12-28]**
 - Free, public, all analysis on the user's computer. **[Chris]**
 - Tempo and time signature, robust to both changing mid-song. **[Chris]**
 - Key signature, following key changes. **[Chris]**
@@ -114,7 +115,7 @@ Working reference: `design/panel-mockup.html`. Main rules, chosen by Chris: `emi
 - The panel opens from the toolbar corner in 200 ms and closes the same way in 150 ms.
 - "Listening ahead..." shows a line that fills in exactly 4 s, because that is the real wait.
 - Dragging follows the pointer exactly, carries momentum, resists at the edges, and can be caught mid-movement.
-- The panel is 480 x 196 px in both views and never changes size. Long chords shrink to fit.
+- The panel is 512 x 196 px in both views and never changes size. Long chords shrink to fit.
 - The view switch slides in 160 ms. The views themselves swap at once.
 - Solid, not see-through: a blur over moving video hurts legibility and uses the graphics power the chord model needs.
 - Reduced motion removes scaling and springs but keeps fades and the progress line. High contrast is supported.
@@ -237,6 +238,32 @@ Fallback if targets are missed: BeatNet, a small network built for live beat and
 - A change needs about 6 s' worth of evidence, so a borrowed chord does not flip it. Measured: A to B major found at 184.0 s, score 183.2 s.
 - Shown as `G major, 1#`. Relative keys (G major and E minor) share a signature and are easily confused, so when only the signature is certain, only `1#` is shown.
 - It also decides sharp or flat spelling. When the key changes, the chords on show are respelled together.
+
+### Tempo and signature changes
+
+**[Chris]** Where the tempo changes, the old one is run on past the change and the new one run back before it, 8 s each way. The change goes to the beat where both together fit best, and a new count that would start between two old beats needs more to show for it. A silent bar is counted at the old tempo. In 24 made-up transitions (soft bars, fills, silence) every change is placed on its exact beat. In a song read whole, labels change on that very beat; they used to wait up to 1.5 s, about a bar.
+
+### Chords from repeats
+
+- Songs come back to their verses and choruses. Every beat is compared with every other a whole number of bars away; where it and the eight beats either side agree, their readings are blended before the chords are decided. Not done when following live.
+- Our own bass reader is left out here: once rounds are blended the model alone is better.
+- What is added to a triad is decided last, from the whole chord in all its rounds: the model's odds for the 7th together with how loud the 7th is.
+- Measured on "Kau 1, 2, 3...": root 81 to 85%, root and bass 70 to 75%, slash chords 44 to 51% with 1% false, 7ths and up 34 to 71% with 8% claimed where the score has none (mostly minors the score writes plain). 9ths and 11ths in that score are almost never heard by the model.
+
+### Settings
+
+- A gear opens a card under the panel, or above it near the bottom of the window, so the chords stay in view while they change. It grows from the gear in 180 ms and goes back in 120. A click elsewhere, the gear or Escape closes it.
+- Metronome on or off, its volume, bars of count-in (off to 4); detailed chords; number notation. All are kept for every page. Defaults: everything off, volume 60%.
+- Simple chords are the plain triad with its slash bass; sus, dim and aug keep their name.
+- Numbers count from the home note of the key each chord is in, or of its relative major in a minor key, as hymn books do. They do not move when transposed. **[Call]**
+
+### Metronome
+
+- The tempo is a button too: pressing it turns the click on. A knock on wood, higher on beat 1; its overtones fit no key.
+- Count-in: starting the player makes it wait while whole bars are counted. From the middle of a bar it first goes back to that bar's beat 1. Pressing play again skips the count. Only where a song was read whole. Measured: the song comes in within 25 ms of the beat.
+- Clicks are planned 0.6 s ahead from the player's position and played by the hidden page, so they are never recorded, delayed or transposed. A skip, pause or change of speed takes back what was planned.
+- Beat times are evened out over the eight beats either side within one tempo. Measured: 374 to 378 ms apart at 160.
+- The needle in the icon swings with the song itself, without easing. It stands still with reduced motion.
 
 ### Live transpose
 

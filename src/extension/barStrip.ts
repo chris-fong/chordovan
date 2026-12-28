@@ -16,3 +16,11 @@ export function barStrip(beats: BeatInBar[], chordStarts: number[], sec: number)
     ticks: Array.from({ length: steps }, (_, k) => ({ x: k / steps, kind: k === 0 ? 'first' : compound && k % 3 ? 'minor' : 'beat' })),
   };
 }
+
+/** Which way a pendulum hangs, -1 to 1: at one end on every beat, at the other on the next. Null where there is no beat. */
+export function swingAt(beats: BeatInBar[], sec: number): number | null {
+  const i = beats.findLastIndex((b) => b.t <= sec), b = beats[i], next = beats[i + 1];
+  if (!b || !next || next.t - b.t > 2) return null;
+  const way = (b.bar * b.beats + b.at) % 2 ? -1 : 1;
+  return way * Math.cos((Math.PI * (sec - b.t)) / (next.t - b.t));
+}

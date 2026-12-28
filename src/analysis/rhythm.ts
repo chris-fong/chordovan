@@ -9,7 +9,7 @@ export interface BarPosition { bar: number; beat: number }
 export interface BeatInBar { t: number; bar: number; at: number; beats: number; unit: 4 | 8 }
 
 const KEEP_S = 600, MIN_ONSET = 0.12, FAST_BPM = 170, EVEN = 0.1, SLOTS = 4, AROUND = 36, LULL_S = 30, CLEAR = 14, STANDS = 0.6, OTHER_TEMPO = 0.04, LEFT_S = 3, FRESH_S = 8, AGREED = 6;
-const EARN_SUPPORT = 0.3, KEEP_SUPPORT = 0.08, SURE_BEATS = 12, MIN_LEAD = 0.2, POLLED_BEATS = 32, MAJORITY = 0.6;
+const EVEN_BEATS = 8, EARN_SUPPORT = 0.3, KEEP_SUPPORT = 0.08, SURE_BEATS = 12, MIN_LEAD = 0.2, POLLED_BEATS = 32, MAJORITY = 0.6;
 
 interface Beat { t: number; bar: number; at: number; count: number; compound: boolean; sure: boolean; section: TempoSection; shown: Meter | null }
 
@@ -91,7 +91,8 @@ export class RhythmTracker {
     let k = 0;
     this.#beats = times.map((t, i) => { while (k + 1 < this.#tempos.length && this.#tempos[k + 1].first <= i) k++; return { t, bar: 0, at: 0, count: 0, compound: false, sure: false, section: this.#sections[k], shown: null }; });
     this.#hold();
-    this.#bars();
+    this.#bars();                                                  // judged where the players hit
+    if (whole) this.#even();
     this.#show();
   }
 
@@ -121,6 +122,20 @@ export class RhythmTracker {
     if (sec - b.t > 2 * length) return null;
     const beat = b.at + (sec - b.t) / length;                    // linear interpolation between beats
     return { bar: b.bar, beat: b.compound ? 3 * beat : beat };
+  }
+
+  /** Players land a little before or after the beat. With the whole song there, each beat goes where a straight line through its neighbours in the same tempo puts it. */
+  #even(): void {
+    const beats = this.#beats, t = beats.map((b) => b.t);
+    beats.forEach((b, i) => {
+      let a = i, z = i; const step = 60 / b.section.bpm, joined = (p: number, q: number): boolean => beats[p]?.section === b.section && beats[q]?.section === b.section && t[q] - t[p] < 1.5 * step;
+      while (i - a < EVEN_BEATS && joined(a - 1, a)) a--;
+      while (z - i < EVEN_BEATS && joined(z, z + 1)) z++;
+      const n = z - a + 1; if (n < 4) return;
+      let k = 0, m = 0, kk = 0, km = 0;
+      for (let j = a; j <= z; j++) { const x = j - i, y = t[j] - t[i]; k += x; m += y; kk += x * x; km += x * y; }
+      const slope = (n * km - k * m) / (n * kk - k * k); b.t = t[i] + (m - slope * k) / n;
+    });
   }
 
   /**

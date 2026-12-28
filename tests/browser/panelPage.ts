@@ -15,11 +15,11 @@ Object.assign(globalThis, {
   loadFont: () => loadFont(document),
   make(view: View, beatsPerBar: number, chordEvery: number, plain = false) {
     const t = new Timeline(), events: ChordEvent[] = Array.from({ length: 80 }, (_, i) => ({ id: i + 1, startSec: i * chordEvery, label: (plain ? PLAIN : LONG)[i % (plain ? PLAIN : LONG).length], revised: false }));
-    t.reset(1); t.add(1, events);
+    t.reset(1); t.detailed = true; t.add(1, events);
     const beats: BeatInBar[] = Array.from({ length: 120 }, (_, i) => ({ t: i * 0.5, bar: 1 + Math.floor(i / beatsPerBar), at: i % beatsPerBar, beats: beatsPerBar, unit: 4 })), log: unknown[] = [];
-    const panel = new Panel({ close: () => log.push('close'), transpose: (n) => log.push(n), view: (v) => log.push(v), moved: (p) => log.push(p) }, { view });
+    const panel = new Panel({ close: () => log.push('close'), transpose: (n) => log.push(n), settings: (s) => log.push(`${+s.metronome}${+s.detailed}${+s.numbers} ${s.countIn} ${s.volume}`), view: (v) => log.push(v), moved: (p) => log.push(p) }, { view });
     panel.mount(document); panel.setStatus('playing', 'Test');
-    const draw = (sec: number) => panel.draw({ moment: t.at(sec), strip: barStrip(beats, t.chords.map((c) => c.startSec), sec), measures: () => layoutChart(beats, t.chords, sec, 1e9), key: 'G\u266F minor, 5\u266F', bpm: 184, dotted: true, meter: '12/8' });
+    const draw = (sec: number) => panel.draw({ swing: Math.cos(Math.PI * (sec * 2)), moment: t.at(sec), strip: barStrip(beats, t.chords.map((c) => c.startSec), sec), measures: () => layoutChart(beats, t.chords, sec, 1e9), key: 'G\u266F minor, 5\u266F', bpm: 184, dotted: true, meter: '12/8' });
     draw(0.1);
     return { panel, draw, log, root: [...document.documentElement.children].at(-1)!.shadowRoot! };
   },
