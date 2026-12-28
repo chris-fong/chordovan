@@ -26,9 +26,9 @@ test('a better name for the chord on show appears at once', () => {
   const t = new Timeline(); t.reset(1); const g = e(0, l(7)); t.add(1, [g]); expect(t.at(1).current!.name).toBe('G');
   t.add(1, [{ ...g, label: l(7, 'maj', 11), revised: true }]); expect(t.at(1).current!.name).toBe('G/B'); expect(t.at(1).previous).toBeNull();
 });
-test('jazz chords show in standard form, and two that then look the same are one', () => {
+test('chords show in full, 9ths and 13ths included', () => {
   const t = new Timeline(); t.reset(1); t.add(1, [e(0, l(7, '13')), e(2, l(7, '9')), e(4, l(0))]);
-  expect(names(t, 3)).toEqual([null, 'G7', 'C', null]); expect(t.at(3).current!.startSec).toBe(0);
+  expect(names(t, 3)).toEqual(['G13', 'G9', 'C', null]);
 });
 test('a chord that settles into a fuller or plainer name of itself is one chord', () => {
   const t = new Timeline(); t.reset(1); t.add(1, [e(0, l(6, 'm7')), e(0.4, l(6, 'min')), e(2, l(9)), e(4, l(9, '7')), e(4.5, l(4))]);

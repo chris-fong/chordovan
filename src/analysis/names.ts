@@ -1,12 +1,5 @@
 import type { ChordLabel, ChordParts, Key, Quality } from './types.ts';
 
-const STANDARD: Partial<Record<Quality, Quality>> = {
-  '9': '7', '11': '7', '13': '7', '7b9': '7', '7#9': '7', '7b5': '7', '7#5': '7', maj9: 'maj7', m9: 'm7', dim7: 'dim', '7sus4': 'sus4',
-};
-
-/** Reduces a jazz chord to the nearest standard one. */
-export const toStandard = (q: Quality): Quality => STANDARD[q] ?? q;
-
 const PLAIN = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const LETTERS = 'CDEFGAB', LETTER_PITCH = [0, 2, 4, 5, 7, 9, 11];
 const FIFTHS = 'FCGDAEB';
@@ -49,7 +42,8 @@ function spellBass(root: string, rootPc: number, bass: number, quality: Quality)
   return Math.abs(shift) > 1 ? PLAIN[bass] : LETTERS[letter] + (shift > 0 ? '#' : shift < 0 ? 'b' : '');
 }
 
-const suffix = (q: Quality): string => (q === 'maj' ? '' : q === 'min' ? 'm' : q);
+const WRITTEN: Partial<Record<Quality, string>> = { maj: '', min: 'm', mmaj7: 'm(maj7)', '69': '6/9' };
+const suffix = (q: Quality): string => WRITTEN[q] ?? q;
 
 function spell(c: ChordLabel, key: Key | null): ChordParts {
   const root = spellRoot(c.root, key);

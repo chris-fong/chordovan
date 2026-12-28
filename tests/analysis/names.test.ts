@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { chordParts, formatChord, keySignature, toStandard } from '../../src/analysis/names.ts';
+import { chordParts, formatChord, keySignature } from '../../src/analysis/names.ts';
 import type { ChordLabel, Key, Quality } from '../../src/analysis/types.ts';
 
 test.each([
@@ -29,9 +29,8 @@ test('parts for drawing use real accidentals', () =>
 test('parts without a slash have no bass', () =>
   expect(chordParts({ root: 0, quality: 'add9', bass: 0 }, null)).toEqual({ root: 'C', quality: 'add9', bass: null }));
 
-test.each([['9', '7'], ['11', '7'], ['13', '7'], ['7b9', '7'], ['7#9', '7'], ['7b5', '7'], ['7#5', '7'],
-  ['maj9', 'maj7'], ['m9', 'm7'], ['dim7', 'dim'], ['7sus4', 'sus4'], ['add9', 'add9'], ['6', '6']])
-  ('%s reduces to %s', (a, b) => expect(toStandard(a as Quality)).toBe(b));
+test.each<[Quality, string]>([['m11', 'Cm11'], ['69', 'C6/9'], ['mmaj7', 'Cm(maj7)'], ['m7b5', 'Cm7b5'], ['7#5', 'C7#5'], ['maj7#11', 'Cmaj7#11'], ['9sus4', 'C9sus4'], ['add9', 'Cadd9'], ['13', 'C13']])
+  ('%s is written in full', (quality, text) => expect(formatChord({ root: 0, quality, bass: 0 }, null)).toBe(text));
 
 test.each([[0, 'major', 0], [7, 'major', 1], [4, 'minor', 1], [5, 'major', -1], [4, 'major', 4], [1, 'major', -5], [9, 'minor', 0]])
   ('key %i %s has signature %i', (tonic, mode, n) => expect(keySignature({ tonic, mode } as Key)).toBe(n));

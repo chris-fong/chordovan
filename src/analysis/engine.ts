@@ -15,7 +15,7 @@ import type { ChordLabel } from './types.ts';
 /** Seconds of sound the model reads, and how much of it must lie after a chord change before it is announced. */
 export const WINDOW_S = 5, LOOKAHEAD_S = 1.2;
 export const SILENCE_DB = -55;
-const RETUNE_CENTS = 10, SETTLE_S = 0.5, SHORTEST = 11, KEY_FRAMES = 12;
+const WINDOW_FRAMES = Math.ceil((WINDOW_S * CQT_SR) / CQT_HOP), RETUNE_CENTS = 10, SETTLE_S = 0.5, SHORTEST = 11, KEY_FRAMES = 12;
 
 /** `id` stays the same when a chord is announced again with a better name. Times count from the last reset, in seconds. */
 /** What the panel shows besides chords, at one moment already heard. */
@@ -32,9 +32,6 @@ interface Sample { t: number; values: Float32Array }
 export class ChordEngine {
   readonly #model: ChordModel;
   readonly #rememberS: number;
-  readonly windowS: number;
-  readonly #windowFrames: number;
-  #prepared = false;                          // the whole song's beats and tuning are known already
   #run = 0;                                   // rises on reset, so late answers can be recognised
   #cqt!: StreamingCqt;
   #chroma!: ChromaStream;
@@ -56,8 +53,8 @@ export class ChordEngine {
   #open: Open | null = null;
   #nextId = 1;
 
-  /** `rememberS` is how much of the song tempo, bars and key are judged by, `windowS` how much the model sees at once. */
-  constructor(model: ChordModel, rememberS = 600, windowS = WINDOW_S) { this.#model = model; this.#rememberS = rememberS; this.windowS = windowS; this.#windowFrames = Math.ceil((windowS * CQT_SR) / CQT_HOP); this.reset(); }
+  /** `rememberS` is how much of the song tempo, bars and key are judged by. */
+  constructor(model: ChordModel, rememberS = 600) { this.#model = model; this.#rememberS = rememberS; this.reset(); }
 
   /** Latest key, for spelling chords as they are announced. */
   get key(): KeyReading | null { return this.#keys.current; }
@@ -75,45 +72,33 @@ export class ChordEngine {
   /** Forgets everything, for a new song or after a skip. */
   reset(): void {
     this.#run++;
-    this.#cqt = new StreamingCqt(0, this.windowS + 1); this.#chroma = new ChromaStream(CQT_SR); this.#printer = new Printer(CQT_SR, this.#chroma.fftSize); this.#prints = []; this.#bass = new BassReader(CQT_SR);
+    this.#cqt = new StreamingCqt(0, WINDOW_S + 1); this.#chroma = new ChromaStream(CQT_SR); this.#printer = new Printer(CQT_SR, this.#chroma.fftSize); this.#prints = []; this.#bass = new BassReader(CQT_SR);
     this.#steady = new SteadyPeaks(); this.#tuning = new TuningEstimator(); this.#applied = 0; this.#total = 0;
     this.#levels = []; this.#bassHeard = []; this.#chromaHeard = []; this.#rhythm = new RhythmTracker(CQT_SR, this.#rememberS); this.#keys = new KeyTracker(this.#rememberS);
-    this.#committed = 0; this.#recent = []; this.#open = null; this.#prepared = false;
+    this.#committed = 0; this.#recent = []; this.#open = null;
   }
-
-  /** For a song that is there from end to end: finds its beats and tuning before any chord is read. The sound itself is pushed after this. */
-  prepare(x: Float32Array): void {
-    const chroma = new ChromaStream(CQT_SR), steady = new SteadyPeaks();
-    for (let at = 0; at < x.length; at += CQT_SR) {
-      const part = x.subarray(at, at + CQT_SR);
-      this.#rhythm.push(part);
-      for (const f of chroma.push(part)) if (f.levelDb >= SILENCE_DB) this.#tuning.push(steady.push(findPeaks(f.mag, CQT_SR, chroma.fftSize)));
-    }
-    this.#rhythm.update(); this.#retune(); this.#prepared = true;
-  }
-  /** After the last sound: places the bars with all chords known. */
-  conclude(): void { this.#rhythm.update(true); }
 
   /** Mono sound at 22.05 kHz. */
   push(x: Float32Array): void {
     this.#total += x.length;
     this.#cqt.push(x);
-    if (!this.#prepared) this.#rhythm.push(x);
+    this.#rhythm.push(x);
     for (const { t, bass } of this.#bass.push(x)) this.#bassHeard.push({ t, values: bass });
     for (const f of this.#chroma.push(x)) {
       this.#levels.push({ t: f.t, db: f.levelDb });
       this.#prints.push(this.#printer.push(f.mag, f.levelDb));
       if (f.levelDb < SILENCE_DB) continue;
       this.#chromaHeard.push({ t: f.t, values: f.chromaLin });
-      if (!this.#prepared) this.#tuning.push(this.#steady.push(findPeaks(f.mag, CQT_SR, this.#chroma.fftSize)));
+      this.#tuning.push(this.#steady.push(findPeaks(f.mag, CQT_SR, this.#chroma.fftSize)));
     }
   }
 
   /** Reads what has arrived and returns the chords that have become certain. Call it every quarter second. */
   async update(): Promise<ChordEvent[]> {
     const run = this.#run;
-    if (!this.#prepared) { this.#retune(); this.#rhythm.update(); }
-    const { data, frames, firstFrame } = this.#cqt.window(this.#windowFrames), now = this.#total;
+    this.#retune();
+    this.#rhythm.update();
+    const { data, frames, firstFrame } = this.#cqt.window(WINDOW_FRAMES), now = this.#total;
     const limit = Math.floor((now - LOOKAHEAD_S * CQT_SR) / CQT_HOP);
     if (!frames || limit <= this.#committed) return [];
     const heard = await this.#model.run(data, frames);
@@ -187,8 +172,8 @@ export class ChordEngine {
 
   /** Keeps only what the next window can still need. */
   #forget(): void {
-    if (this.#recent.length > this.#windowFrames + 8) this.#recent = this.#recent.slice(-this.#windowFrames - 8);
-    const old = seconds(this.#committed) - this.windowS - 1;
+    if (this.#recent.length > WINDOW_FRAMES + 8) this.#recent = this.#recent.slice(-WINDOW_FRAMES - 8);
+    const old = seconds(this.#committed) - WINDOW_S - 1;
     const keep = (r: { t: number }): boolean => r.t >= old;
     this.#levels = this.#levels.filter(keep); this.#bassHeard = this.#bassHeard.filter(keep); this.#chromaHeard = this.#chromaHeard.filter(keep);
   }

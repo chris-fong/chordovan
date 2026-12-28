@@ -1,6 +1,6 @@
 import type { ChordEvent } from '../analysis/engine.ts';
 import type { KeyReading } from '../analysis/keyTracker.ts';
-import { chordParts, formatChord, toStandard } from '../analysis/names.ts';
+import { chordParts, formatChord } from '../analysis/names.ts';
 import { spellingKey, transposeChord, transposeKey } from '../analysis/transpose.ts';
 import type { ChordLabel, ChordParts } from '../analysis/types.ts';
 
@@ -56,7 +56,7 @@ export class Timeline {
       merged.push(e);
     });
     for (const e of merged) {
-      const label = transposeChord(e.label && { ...e.label, quality: toStandard(e.label.quality) }, this.#transpose), name = formatChord(label, key);
+      const label = transposeChord(e.label, this.#transpose), name = formatChord(label, key);
       if (name !== out.at(-1)?.name) out.push({ id: e.id, startSec: e.startSec, name, parts: label && chordParts(label, key) });
     }
     return (this.#views = out);

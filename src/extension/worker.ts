@@ -3,7 +3,7 @@ import { CQT_SR } from '../analysis/cqt.ts';
 import { Resampler } from '../analysis/resample.ts';
 import { AdaptiveModel, AveragedModel } from '../model/models.ts';
 import { Learner } from '../songs/learner.ts';
-import { READ_WINDOW_S, readSong } from '../songs/readSong.ts';
+import { readSong } from '../songs/readSong.ts';
 import { MAP_VERSION, type SongMap } from '../songs/songMap.ts';
 import { songStore } from '../songs/store.ts';
 import { type NetPort, RemoteNet } from '../model/remoteNet.ts';
@@ -36,7 +36,7 @@ async function readWhole(key: string, title: string, x: Float32Array): Promise<v
   wanted = key;
   class Replaced extends Error {}
   const share = (s: number): void => { if (wanted !== key) throw new Replaced(); tell({ type: 'share', key, share: s }); };
-  const attempt = (m: typeof full | (typeof nets)[0]) => readSong(new ChordEngine(m, x.length / CQT_SR + 10, READ_WINDOW_S), x, share);
+  const attempt = (m: typeof full | (typeof nets)[0]) => readSong(m, x, share);
   try {
     const piece = await attempt(full).catch((e) => { if (e instanceof Replaced) throw e; console.error('chords:', e); return attempt(nets[0]); });
     learner.add({ id: crypto.randomUUID(), key, version: MAP_VERSION, title, heardAt: Date.now(), pieces: [piece] });
