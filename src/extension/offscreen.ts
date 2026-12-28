@@ -7,7 +7,7 @@ import { Session } from './session.ts';
 import type { ToWorker } from './worker.ts';
 
 /** The same on every computer: a headset that runs at 16 kHz would otherwise cost the chords their upper half. */
-const RATE = 48000, CLOCK_EVERY_MS = 250;
+const RATE = 48000, CLOCK_EVERY_MS = 250, SAVE_LIMIT_MS = 1000;
 
 /** Plays one tab's sound late, and reports to the panel on that tab. */
 class Player {
@@ -23,6 +23,7 @@ class Player {
   #shift: PitchShift | null = null;
   readonly #worker = new Worker(new URL('worker.js', location.href), { type: 'module' });
   #heardSec = 0;
+  #ended = false;
   #clockAt = 0;
   #slow = false;
   #failed = false;                             // no chords, sound only
@@ -58,6 +59,7 @@ class Player {
   attach(port: chrome.runtime.Port): void {
     if (port.sender?.tab?.id !== this.#tabId) return;
     this.#page = port;
+    this.#ask({ type: 'remember', on: !port.sender.tab.incognito });
     port.onMessage.addListener((m: FromPage) => this.#fromPage(m));
     port.onDisconnect.addListener(() => { if (this.#page === port) this.#end(); });      // closed or navigated away
     this.#send({ type: 'status', status: this.#status });
@@ -92,6 +94,8 @@ class Player {
     if (m.type === 'playing') { this.#watch.playing = m.value === true; return; }
     if (m.type === 'transpose') { this.#shift!.semitones = clampSemitones(m.semitones); return; }
     if (m.type === 'close') { this.#end(); return; }
+    if (m.type === 'title') { this.#ask({ type: 'title', text: m.text, sure: m.sure }); return; }
+    if (m.event === 'loop') { this.#ask({ type: 'loop' }); return; }
     this.#session.onMedia(m.event);
     if (m.event === 'seek') {
       this.#tell({ type: 'flush', epoch: this.#session.epoch }); this.#ask({ type: 'reset', epoch: this.#session.epoch }); this.#heardSec = 0;
@@ -115,9 +119,14 @@ class Player {
   #set(wanted: Status): void { const status = this.#failed && wanted !== 'blocked' ? 'failed' : wanted; if (status !== this.#status) { this.#status = status; this.#send({ type: 'status', status }); } }
 
   #end(): void {
+    if (this.#ended) return;
+    this.#ended = true;
     this.#stream?.getTracks().forEach((t) => t.stop());          // hands the sound back to the tab at once
     void this.#context?.close();
-    void chrome.runtime.sendMessage({ to: 'background', type: 'ended', tabId: this.#tabId } satisfies ToBackground);
+    // give the song map a moment to be written before this page is closed
+    const close = (): void => { clearTimeout(timer); void chrome.runtime.sendMessage({ to: 'background', type: 'ended', tabId: this.#tabId } satisfies ToBackground); }, timer = setTimeout(close, SAVE_LIMIT_MS);
+    this.#worker.onmessage = ({ data }: MessageEvent<{ type: string }>) => { if (data.type === 'saved') close(); };
+    this.#ask({ type: 'finish' });
   }
 }
 

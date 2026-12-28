@@ -8,7 +8,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = join(roo
 const scripts = {
   background: ['src/extension/background.ts', 'es'], offscreen: ['src/extension/offscreen.ts', 'es'],
   delayProcessor: ['src/audio/delayProcessor.ts', 'es'], pageScript: ['src/extension/pageScript.ts', 'iife'],
-  worker: ['src/extension/worker.ts', 'es'], netWorker: ['src/extension/netWorker.ts', 'es'],
+  worker: ['src/extension/worker.ts', 'es'], netWorker: ['src/extension/netWorker.ts', 'es'], options: ['src/extension/options.ts', 'es'],
 };
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -20,7 +20,7 @@ await Promise.all(Object.entries(scripts).filter(([, [file]]) => existsSync(join
     rollupOptions: { external: ['onnxruntime-web/wasm'], output: { paths: { 'onnxruntime-web/wasm': './ort/ort.wasm.min.mjs' } } },
   },
 })));
-for (const f of ['manifest.json', 'offscreen.html']) copyFileSync(join(root, 'src/extension', f), join(out, f));
+for (const f of ['manifest.json', 'offscreen.html', 'options.html', 'options.css']) copyFileSync(join(root, 'src/extension', f), join(out, f));
 if (existsSync(join(root, 'src/extension/fonts'))) cpSync(join(root, 'src/extension/fonts'), join(out, 'fonts'), { recursive: true });
 copyFileSync(join(root, 'node_modules/signalsmith-stretch/SignalsmithStretch.mjs'), join(out, 'stretch.js'));
 mkdirSync(join(out, 'ort')); mkdirSync(join(out, 'models'));

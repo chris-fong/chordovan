@@ -19,15 +19,16 @@ export function watchMedia(doc: Document, nav: Navigator, send: (m: FromPage) =>
 
   const look = (m: HTMLMediaElement): void => { players.add(m); if (audible(m)) latest = m; lastTime.set(m, m.currentTime); };
   /** A loop going round, or a player closing a small gap, carries on by itself; anything else is a skip. */
-  const isSkip = (m: HTMLMediaElement): boolean => {
-    const from = lastTime.get(m) ?? -Infinity, wrapped = m.currentTime < SMALL_MOVE_S && m.duration - from < NEAR_END_S;
-    return !wrapped && Math.abs(m.currentTime - from) >= SMALL_MOVE_S;
+  const move = (m: HTMLMediaElement): 'loop' | 'seek' | null => {
+    const from = lastTime.get(m) ?? -Infinity;
+    return m.currentTime < SMALL_MOVE_S && m.duration - from < NEAR_END_S ? 'loop' : Math.abs(m.currentTime - from) >= SMALL_MOVE_S ? 'seek' : null;
   };
   const on = (e: Event): void => {
     const m = e.target;
     if (!isPlayer(m)) return;
     const wasHeard = audible(m) || (frozen && m === latest), known = players.has(m);
-    if (e.type === 'seeking' && known && wasHeard && isSkip(m)) send({ type: 'media', event: 'seek' });
+    const moved = e.type === 'seeking' && known && wasHeard ? move(m) : null;
+    if (moved) send({ type: 'media', event: moved });
     look(m);
     const before = heard;
     heard = [...players].filter(audible);

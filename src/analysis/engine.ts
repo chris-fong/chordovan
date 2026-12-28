@@ -5,6 +5,7 @@ import { ChromaStream } from './chroma.ts';
 import { CQT_HOP, CQT_SR, StreamingCqt } from './cqt.ts';
 import { changeCosts, DECODE, decodeChords, splitState } from './decode.ts';
 import { type KeyReading, KeyTracker } from './keyTracker.ts';
+import { Printer } from './fingerprint.ts';
 import { findPeaks, SteadyPeaks } from './peaks.ts';
 import { type BarPosition, type BeatInBar, type Meter, RhythmTracker } from './rhythm.ts';
 import { renameByBass } from './slash.ts';
@@ -34,6 +35,8 @@ export class ChordEngine {
   #run = 0;                                   // rises on reset, so late answers can be recognised
   #cqt!: StreamingCqt;
   #chroma!: ChromaStream;
+  #printer!: Printer;
+  #prints: number[] = [];
   #bass!: BassReader;
   #steady!: SteadyPeaks;
   #tuning!: TuningEstimator;
@@ -60,6 +63,8 @@ export class ChordEngine {
     return { key: this.#keys.at(sec), ...this.#rhythm.readingAt(sec), position: this.#rhythm.positionAt(sec) };
   }
   beatsFrom(sec: number): BeatInBar[] { return this.#rhythm.beatsFrom(sec); }
+  /** The sound's fingerprint since the last call. */
+  takePrints(): number[] { return this.#prints.splice(0); }
   /** Chords that start before this moment are all known. */
   get knownUntil(): number { return seconds(this.#committed); }
   get tuningCents(): number { return this.#applied; }
@@ -67,7 +72,7 @@ export class ChordEngine {
   /** Forgets everything, for a new song or after a skip. */
   reset(): void {
     this.#run++;
-    this.#cqt = new StreamingCqt(0, WINDOW_S + 1); this.#chroma = new ChromaStream(CQT_SR); this.#bass = new BassReader(CQT_SR);
+    this.#cqt = new StreamingCqt(0, WINDOW_S + 1); this.#chroma = new ChromaStream(CQT_SR); this.#printer = new Printer(CQT_SR, this.#chroma.fftSize); this.#prints = []; this.#bass = new BassReader(CQT_SR);
     this.#steady = new SteadyPeaks(); this.#tuning = new TuningEstimator(); this.#applied = 0; this.#total = 0;
     this.#levels = []; this.#bassHeard = []; this.#chromaHeard = []; this.#rhythm = new RhythmTracker(CQT_SR, this.#rememberS); this.#keys = new KeyTracker(this.#rememberS);
     this.#committed = 0; this.#recent = []; this.#open = null;
@@ -81,6 +86,7 @@ export class ChordEngine {
     for (const { t, bass } of this.#bass.push(x)) this.#bassHeard.push({ t, values: bass });
     for (const f of this.#chroma.push(x)) {
       this.#levels.push({ t: f.t, db: f.levelDb });
+      this.#prints.push(this.#printer.push(f.mag, f.levelDb));
       if (f.levelDb < SILENCE_DB) continue;
       this.#chromaHeard.push({ t: f.t, values: f.chromaLin });
       this.#tuning.push(this.#steady.push(findPeaks(f.mag, CQT_SR, this.#chroma.fftSize)));

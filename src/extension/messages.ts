@@ -16,12 +16,12 @@ export type StartReply = { ok: true } | { ok: false; error: string };
 export type ToBackground = { to: 'background'; type: 'ended'; tabId: number };
 
 /** Page script to the hidden page. `playing` is null when the page gives no sign either way. */
-export type FromPage = { type: 'media'; event: MediaEventName } | { type: 'playing'; value: boolean | null } | { type: 'transpose'; semitones: number } | { type: 'close' };
+export type FromPage = { type: 'media'; event: MediaEventName } | { type: 'playing'; value: boolean | null } | { type: 'transpose'; semitones: number } | { type: 'title'; text: string; sure: boolean } | { type: 'close' };
 /**
- * What the analysis has found since last time. Times are seconds since the start of this stretch of audio. Key, tempo and
+ * What is known around the moment being heard. `events` is every chord, or null when none has changed since last time. Times are seconds since the start of this stretch of audio. Key, tempo and
  * time signature are those of the moment being heard.
  */
-export interface News { type: 'news'; epoch: number; events: ChordEvent[]; beats: BeatInBar[]; knownUntil: number; key: KeyReading | null; bpm: number | null; meter: Meter | null; slow: boolean }
+export interface News { type: 'news'; epoch: number; events: ChordEvent[] | null; beats: BeatInBar[]; knownUntil: number; key: KeyReading | null; bpm: number | null; meter: Meter | null; slow: boolean }
 /** The analysis cannot run. The sound plays on. */
 export interface Fault { type: 'fault'; epoch: number }
 /** The second being heard at the wall-clock time `at`. */

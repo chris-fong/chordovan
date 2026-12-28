@@ -40,6 +40,9 @@ export class Timeline {
     this.#views = null;
   }
 
+  /** Takes the whole list of chords, in place of what was there. */
+  replace(epoch: number, events: ChordEvent[]): void { if (epoch === this.#epoch) { this.#events = events; this.#views = null; } }
+
   /** All chords as shown: neighbours that read the same are one. */
   get chords(): ChordView[] {
     if (this.#views) return this.#views;

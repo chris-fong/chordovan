@@ -10,7 +10,7 @@ import type { Place } from './panelDrag.ts';
 import { Timeline } from './timeline.ts';
 
 const SITES: [RegExp, string][] = [[/(^|\.)youtube\.com$/, 'YouTube'], [/(^|\.)spotify\.com$/, 'Spotify']];
-const site = SITES.find(([r]) => r.test(location.hostname))?.[1] ?? location.hostname, BEATS_KEPT_S = 40, REPLACED = 'chord-panel-replaced';
+const site = SITES.find(([r]) => r.test(location.hostname))?.[1] ?? location.hostname, REPLACED = 'chord-panel-replaced';
 
 async function run(): Promise<void> {
   const port = chrome.runtime.connect({ name: PORT }), timeline = new Timeline();
@@ -20,9 +20,16 @@ async function run(): Promise<void> {
   let handle = (m: ToPage): void => { waiting.push(m); };
   port.onMessage.addListener((m: ToPage) => handle(m));
   const unwatch = watchMedia(document, navigator, send);
+  let title = '';
+  const name = (): void => {
+    const track = navigator.mediaSession?.metadata, text = track?.title ? [track.title, track.artist].filter(Boolean).join(' - ') : document.title.replace(/^\(\d+\)\s*/, '');
+    if (text !== title) { title = text; send({ type: 'title', text, sure: !!track?.title }); }
+  };
+  name();
+  const naming = setInterval(name, 1000);
   // One panel per page: a new one takes the place of whatever an earlier start left behind
   let frame = 0, panel: Panel | null = null, gone = false;
-  const rest = (): void => { cancelAnimationFrame(frame); unwatch(); };
+  const rest = (): void => { cancelAnimationFrame(frame); clearInterval(naming); unwatch(); };
   const finish = (): void => { gone = true; rest(); document.removeEventListener(REPLACED, finish); panel?.unmount(); };
   document.dispatchEvent(new Event(REPLACED));
   document.addEventListener(REPLACED, finish);
@@ -46,9 +53,8 @@ async function run(): Promise<void> {
     newStretch(m.epoch);
     if (m.type === 'clock') { clock = m; return; }
     news = m;
-    timeline.hearKey(m.key); timeline.add(m.epoch, m.events);
-    const from = m.beats[0]?.t ?? Infinity;
-    beats = [...beats.filter((b) => b.t < from - 0.05 && b.t > m.knownUntil - BEATS_KEPT_S), ...m.beats];      // bars are read again as more is heard
+    timeline.hearKey(m.key); if (m.events) timeline.replace(m.epoch, m.events);
+    beats = m.beats;
   };
   waiting.splice(0).forEach(handle);
 

@@ -1,5 +1,5 @@
 export interface Action { do: 'start' | 'stop'; tabId: number }
-export type MediaEventName = 'play' | 'pause' | 'seek';
+export type MediaEventName = 'play' | 'pause' | 'seek' | 'loop';
 interface Saved { activeTab: number | null; epoch: number }
 
 /** Which tab is being heard, and which stretch of audio we are in. No browser calls, so it can be saved and restored. */

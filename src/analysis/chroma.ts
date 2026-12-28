@@ -3,6 +3,9 @@ import { hann, RealFft } from './fft.ts';
 // Ported from P6 chordcore.py with its default Params
 const FRAME_S = 0.186, HOP_DIVISOR = 4, LOW_HZ = 110, HIGH_HZ = 2000, WIDTH = 0.35, GAMMA = 50;
 
+/** Samples between two frames at 22.05 kHz. */
+export const CHROMA_HOP = 1024;
+
 export interface ChromaFrame {
   /** Centre of the frame, in seconds. */
   t: number;

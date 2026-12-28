@@ -21,7 +21,7 @@ Why: Chord AI puts advanced chords behind a paywall and shows `G` when `G/B` is 
 - Tempo and time signature, robust to both changing mid-song. **[Chris]**
 - Key signature, following key changes. **[Chris]**
 - Chord timing is never rounded to the beat, so syncopated chords stay where they are played. **[Chris]**
-- Tempo, time signature and key are judged by the whole song, not by the moment. **[Chris, 2026-12-28]** Live, that is everything heard so far plus the 4 s ahead. Reading the entire track before playback is possible where the page's player can be reached; whether and how to offer it is open.
+- Tempo, time signature and key are judged by the whole song, not by the moment. **[Chris, 2026-12-28]** Live, that is everything heard so far plus the 4 s ahead. Nothing is read before playback; what a listen learns is saved, so a replay has the whole song from its first sound. **[Chris]**
 - Works on all or most mainstream streaming sites, including Google Drive. **[Chris, 2026-12-28]**
 - Two chord views with a toggle: Now and Chart. **[Chris]**
 - Live transpose from -12 to +12 semitones, for both the sound and the chords. **[Chris, 2026-12-28]**
@@ -135,14 +135,14 @@ Who detects what:
 
 Revised 2026-12-28 after approval: the model's source shows its raw outputs cover any bass note, 6, add9, b9 and #9. The earlier limits came from its default naming list, which this design does not use. How accurate the rarer outputs are is unknown.
 
-**Slash rule: the lowest note playing is the bass. [Chris, 2026-12-28]**
+**Slash rule: the lowest note playing is the bass, put to a weighted vote, because bass players move about. [Chris, 2026-12-28]**
 1. The DSP reader scores every note from E1 to B3 by its first five harmonics on a log scale, with a small preference for lower notes, 20 times a second.
 2. Chord and bass are read together: the best path through every chord over every bass, weighing the model's chord, the model's bass and the DSP reader. Neither bass reader can veto the other.
 3. The root costs nothing, notes of the chord a little, the 2nd and 7ths a little more, other notes most.
-4. A new bass under a held chord is a new chord (`A`, then `A/C#`). If the bass settles within 0.5 s of the chord's start, the name is corrected instead.
+4. **The vote:** while one chord is held, each bass note counts for as long as it lasts, the one the chord starts on counts double, and the root a little extra. The winner names the whole chord. A bass that stays for 1.5 s keeps its own name (`A`, then `A/C#`). A name already heard is not taken back.
 5. Changing chord needs less proof on a beat, but may happen anywhere. Anything shorter than 0.25 s is not shown.
 
-Measured on "Kau 1, 2, 3..." against Chris's score, bars 39-148, not used for tuning: root 79%, root and bass 69%, slash chords exactly right 43% (7% with the first rule), false slashes 4%.
+Measured on "Kau 1, 2, 3..." against Chris's score, bars 39-148, not used for tuning: root 79%, root and bass 72%, slash chords exactly right 48%, false slashes 2%. Without the vote: 69%, 43%, 4%. With the first rule: 59%, 7%, 0%.
 
 **Same notes, two names [Call]:** choose the name whose root is the bass. A-C-E-G over A is `Am7`; over C it is `C6`.
 
@@ -240,12 +240,14 @@ Fallback if targets are missed: BeatNet, a small network built for live beat and
 
 ### Saved charts
 
-- Stored in the browser: song ID, title, chord names with start and end times, beats, time signatures, keys, engine version. No audio.
-- Saving needs the song's identity and position. Supported at launch: YouTube, YouTube Music, Spotify. **[Call]** Other sites get live chords without saving.
-- Skipped parts stay blank and fill in on a later listen.
-- An engine update marks old charts for re-analysis on the next play.
-- Adverts are not saved.
-- The user can delete one chart or all of them.
+- **Save for replays [Chris, 2026-12-28]:** plays at once and saves what was learned. No silent wait.
+- Songs are recognised by their sound, not by a site's song ID: 32 bits for every 46 ms, compared over about 3 s. That is less than the 4 s delay, so a replay is recognised before its first sound is heard. It works on any site, from any place in the song, and after a skip. **[Call]**
+- Stored in the browser: fingerprint, the page's title for the song, chords, beats, tempo, time signatures, keys, map version. No audio.
+- Parts not yet heard are read live and added on that listen. Where two listens overlap, the clearly longer one stays.
+- When the sound stops matching (an advert, the next track), the map is dropped within about two seconds and live reading goes on.
+- Not saved: anything unknown shorter than 45 s, and anything in a private window. At most 300 songs; the ones played longest ago go first.
+- A new map version makes older maps be learned again.
+- The user can delete one song or all of them on the extension's options page.
 
 ## 7. Privacy and permissions
 
