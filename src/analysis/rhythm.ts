@@ -138,7 +138,7 @@ export class RhythmTracker {
     if (this.#edge === null || left) this.#steady.delete(last); else this.#steady.set(last, this.#edge);
   }
 
-  /** What to show at each beat: a new time signature has to last two bars, and an odd one to start with, four. */
+  /** What to show at each beat: a new time signature has to last three bars, and an odd one to start with, four. */
   #show(): void {
     const tally = new Map<string, { n: number; meter: Meter }>(), same = (a: Meter, b: Meter): boolean => a.beats === b.beats && a.unit === b.unit;
     const seen = new Map<string, number>();
@@ -148,7 +148,7 @@ export class RhythmTracker {
       let end = i;
       while (end < this.#beats.length && this.#beats[end].sure === b.sure && same(signature(this.#beats[end].count || 4, this.#beats[end].compound, this.#beats[end].section.bpm), meter)) end++;
       const odd = b.count >= 5;
-      if (b.sure && end - i >= (shown ? 2 : odd ? 4 : 0) * b.count) {
+      if (b.sure && end - i >= (shown ? 3 : odd ? 4 : 0) * b.count) {
         // the newest bars may yet be read differently: a change there has to be found again and again before it shows
         const fresh = (shown ? !same(shown, meter) : odd) && this.#now - this.#beats[end - 1].t < FRESH_S && !(this.#home && same(this.#home, meter)), key = `${meter.beats}/${meter.unit}`;
         if (fresh) seen.set(key, (this.#seen.get(key) ?? 0) + 1);
@@ -205,8 +205,8 @@ export class RhythmTracker {
       return { pattern: patterns[k], accent: top - low > EVEN * top ? (h.accent - low) / (top - low) : 0, change: this.#changeNear(run[k].t, run[k + 1]?.t ?? run[k].t + 60 / run[k].section.bpm) };
     });
     // poll the whole stretch first, then read it again with the winner as its home
-    const counts = compound ? [2, 3, 4] : [3, 4, 5, 7], first = followBars(evidence, counts), votes = counts.map((c) => first.places.filter((q) => q.count === c).length);
-    const most = Math.max(...votes), { places, supports } = followBars(evidence, counts, counts[votes.indexOf(most)]);
+    const counts = compound ? [2, 3, 4] : [3, 4, 5, 7], restarts = new Set(run.flatMap((b, k) => (k && b.section !== run[k - 1].section ? [k] : []))), first = followBars(evidence, counts, undefined, undefined, restarts), votes = counts.map((c) => first.places.filter((q) => q.count === c).length);
+    const most = Math.max(...votes), { places, supports } = followBars(evidence, counts, counts[votes.indexOf(most)], undefined, restarts);
     const elected = first.lead >= MIN_LEAD || (run.length >= POLLED_BEATS && most >= MAJORITY * run.length);
     const enough = run.length >= Math.min(SURE_BEATS, 4 * places.at(-1)!.count), earned = supports.some((s) => s >= EARN_SUPPORT);
     if (enough && earned && elected) this.#settled = true;

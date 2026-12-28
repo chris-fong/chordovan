@@ -70,10 +70,33 @@ describe('time signature', () => {
   test('four bars of 7/4 on one chord inside 4/4, as in Nyanyian Kemenangan', () => {
     const g = groove([...bars(10, 4), ...bars(4, 7), ...bars(10, 4)], 152); g.changes = g.changes.filter((c) => c <= g.downbeats[10] + 0.01 || c >= g.downbeats[14] - 0.01);
     const { r, log } = listen(g), first = g.downbeats[10], back = g.downbeats[14];
-    expect(log.some((l) => l.meter === '7/4' && l.now < g.downbeats[13] + 1.8)).toBe(true);
+    // four bars could still be chance while they are being played: only the whole song settles it
+    for (let i = 0; i < 24; i++) expect(text(r.readingAt(g.downbeats[i] + 0.1).meter), `bar ${i + 1}`).toBe(i >= 10 && i < 14 ? '7/4' : '4/4');
+    expect(placed(g)).toBeGreaterThan(0.97);
     expect(log.filter((l) => l.now > back + 3 * 1.58 + 1.8).every((l) => l.meter === '4/4')).toBe(true);
     for (let i = 11; i < 14; i++) { const p = r.positionAt(g.downbeats[i] + 0.01)!, q = r.positionAt(g.downbeats[i + 1] + 0.01)!; expect(Math.round(p.beat)).toBe(0); expect(q.bar - p.bar).toBe(1); }
     expect(first).toBeGreaterThan(0);
+  });
+});
+
+/** Share of the beats whose place in the bar is the true one, judged once the whole song has been heard. */
+function placed(g: Groove): number {
+  const { r } = listen(g), count = g.bars.map((b) => b.beats), beats = r.beatsFrom(0);
+  let right = 0;
+  g.downbeats.forEach((d, i) => { const step = ((g.downbeats[i + 1] ?? d + 1.6) - d) / count[i]; for (let k = 0; k < count[i]; k++) { const b = beats.find((q) => Math.abs(q.t - d - k * step) < 0.08); right += +(b?.at === k); } });
+  return right / count.reduce((a, v) => a + v, 0);
+}
+describe('beat 1', () => {
+  test('stays put when chords come a beat early or late for many bars', () => {
+    const g = groove(bars(48, 4), 160), step = 60 / 160;
+    g.changes = g.downbeats.map((d, i) => (i % 16 > 10 ? d - step : i % 16 > 7 ? d + 2 * step : d));
+    expect(placed(g)).toBeGreaterThan(0.97);
+  });
+  test('is found again after a tempo change that cuts a bar short', () => {
+    const a = groove([...bars(16, 4), ...bars(1, 3)], 120), b = groove(bars(24, 4), 153), off = a.beats.at(-1)! + 0.5 - b.beats[0], audio = new Float32Array(Math.round(off * SR) + b.audio.length);
+    audio.set(a.audio.subarray(0, Math.round(off * SR))); b.audio.forEach((v, i) => { audio[Math.round(off * SR) + i] += v; });
+    const { r } = listen({ audio, beats: [], downbeats: [], bars: [], changes: [...a.changes, ...b.changes.map((t) => t + off)] }), firsts = r.beatsFrom(off + 4).filter((q) => q.at === 0 && q.t < off + b.beats.at(-1)!);
+    expect(firsts.length).toBeGreaterThan(15); for (const f of firsts) expect(Math.min(...b.downbeats.map((d) => Math.abs(d + off - f.t))), `${f.t}`).toBeLessThan(0.08);
   });
 });
 
