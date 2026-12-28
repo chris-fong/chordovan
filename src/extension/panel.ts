@@ -10,7 +10,7 @@ import type { ChordView, Moment } from './timeline.ts';
 import type { Status } from './messages.ts';
 
 export type View = 'now' | 'chart';
-export interface PanelState { moment: Moment; strip: BarStrip | null; measures: () => Measure<ChordView>[]; key: string; bpm: number | null; dotted: boolean; meter: string }
+export interface PanelState { moment: Moment; strip: BarStrip | null; measures: () => Measure<ChordView>[]; key: string; bpm: number | null; dotted: boolean; meter: string; /** Known from the whole song, so labels change at once, on the beat. */ certain?: boolean }
 export interface PanelHandlers { close(): void; transpose(semitones: number): void; view(v: View): void; moved(p: Place): void }
 
 const EXIT_MS = 150, LASTS_MS = 1000;
@@ -126,9 +126,9 @@ export class Panel {
     else { this.#now.chords(s.moment); this.#now.strip(s.strip, this.#still.matches); }
     const wants = this.#view === 'chart' && !chart && this.#state === 'playing' ? 'No steady beat' : (LABELS[this.#state] ?? '');
     if (this.#status.textContent !== wants) this.#status.textContent = wants;
-    const now = performance.now();
-    this.#text(this.#info.key, this.#steady.key.take(s.key, now)); this.#text(this.#info.meter, this.#steady.meter.take(s.meter, now));
-    this.#text(this.#info.bpm, this.#steady.bpm.take(s.bpm === null ? '' : `\u2669${s.dotted ? '.' : ''} ${Math.round(s.bpm)}`, now));
+    const now = performance.now(), steady = (t: SteadyText, v: string): string => (s.certain ? t.set(v) : t.take(v, now));
+    this.#text(this.#info.key, steady(this.#steady.key, s.key)); this.#text(this.#info.meter, steady(this.#steady.meter, s.meter));
+    this.#text(this.#info.bpm, steady(this.#steady.bpm, s.bpm === null ? '' : `\u2669${s.dotted ? '.' : ''} ${Math.round(s.bpm)}`));
   }
 
   #text(e: HTMLElement, t: string): void { if (e.textContent !== t) e.textContent = t; }

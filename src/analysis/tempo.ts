@@ -105,16 +105,22 @@ export class TempoLock {
       const run = beats.filter((b) => b >= q.from && b <= q.to), bpm = (fitTempo([run])?.bpm ?? q.bpm) * this.#rate, g = groups.at(-1);
       if (g && q.from - g.to < 1 && Math.abs(bpm / g.bpm - 1) <= SAME) { g.to = q.to; g.runs.push(run); g.bpm = (fitTempo(g.runs)?.bpm ?? g.bpm / this.#rate) * this.#rate; } else groups.push({ from: q.from, to: q.to, bpm, runs: [run] });
     }
-    const gain = gains(this.#hit.subarray(0, this.#n));
+    const gain = gains(this.#hit.subarray(0, this.#n)), found: { bpm: number; lead: number; beats: number[] }[] = [];
     for (const g of groups) {
       const size = g.runs.reduce((a, r) => a + r.length, 0), key = [...this.#tried.keys()].find((k) => Math.abs(k - g.from - this.#dropped) < 2 * this.#rate), known = key === undefined ? undefined : this.#tried.get(key)!;
       const first = Math.max(0, Math.round(g.from - (30 * this.#rate) / g.bpm)), last = Math.min(this.#n, Math.round(g.to + (30 * this.#rate) / g.bpm) + 1);
-      if (size < FEW) { this.tempos.push({ first: out.length, bpm: g.bpm, lead: 0 }); out.push(...g.runs.flat()); continue; }
+      if (size < FEW) { found.push({ bpm: g.bpm, lead: 0, beats: g.runs.flat() }); continue; }
       const again = !known || size >= known.beats + Math.max(4, known.beats * TRY_AGAIN) || size < known.beats || Math.abs(known.bpm / g.bpm - 1) > SAME;
       const run = again ? runTempo(strength, this.#rate, first, last, g.bpm, gain) : { bpm: known.bpm, lead: known.lead, beats: layGrid(gain, this.#rate, first, last, known.bpm).beats() };
       tried.set(g.from + this.#dropped, { bpm: run.bpm, lead: run.lead, beats: again ? size : known!.beats });
-      this.tempos.push({ first: out.length, bpm: run.bpm, lead: run.lead });
-      const end = out.at(-1) ?? -Infinity; out.push(...run.beats.filter((b) => b - end > (20 * this.#rate) / g.bpm));
+      found.push({ bpm: run.bpm, lead: run.lead, beats: run.beats });
+    }
+    // a few beats sliding from one tempo to the next are no tempo of their own
+    for (let i = found.length - 2; i > 0; i--) if (found[i].beats.length < FEW && found[i - 1].beats.length >= FEW && found[i + 1].beats.length >= FEW && found[i + 1].beats[0] - found[i - 1].beats.at(-1)! <= WINDOW_S * this.#rate) found.splice(i, 1);
+    for (let i = 1; i < found.length; i++) if (found[i - 1].beats.length >= FEW && found[i].beats.length >= FEW) [found[i - 1].beats, found[i].beats] = handOver(found[i - 1], found[i], gain, this.#rate);
+    for (const f of found) {
+      const end = out.at(-1) ?? -Infinity, beats = f.beats.filter((b) => b - end > (20 * this.#rate) / f.bpm);
+      if (beats.length) { this.tempos.push({ first: out.length, bpm: f.bpm, lead: f.lead }); out.push(...beats); }
     }
     this.#tried = tried;
     return out;
@@ -212,6 +218,38 @@ export function runTempo(strength: Float32Array, rate: number, from: number, to:
   }
   const best = tried.reduce((a, t) => (t.score > a.score ? t : a)), others = tried.filter((t) => Math.abs(t.bpm - best.bpm) >= RIVAL_BPM).map((t) => t.score);
   return { bpm: best.bpm, lead: best.score - Math.max(...others), beats: layGrid(gain, rate, from, to, best.bpm).beats() };
+}
+
+const WINDOW_S = 8, SURE = 12, NEAREST = 0.6, TIE = 2;
+/** The beats of a stretch, straightened near one end by those further in and counted on past it for a while. `way` is 1 for its end, -1 for its start. */
+function extended(beats: number[], period: number, way: 1 | -1, until: number): number[] {
+  const list = way === 1 ? beats : [...beats].reverse(), edge = Math.min(4, list.length >> 2), n = list.length, sure = list.slice(Math.max(0, n - edge - SURE), n - edge);
+  const from = n - edge - sure.length, starts = sure.map((b, i) => b - way * (from + i) * period).sort((a, b) => a - b), start = starts[starts.length >> 1], out = list.slice(0, n - edge);
+  for (let i = n - edge; way * (until - (start + way * i * period)) >= 0; i++) out.push(Math.round(start + way * i * period));
+  return way === 1 ? out : out.reverse();
+}
+
+/**
+ * Finds the moment one tempo gives way to the next. Around the change the old one is run on past it and the new one run back
+ * before it, and the change goes where both together fit what was played best. The old tempo is counted through a silence, so
+ * the new one starts on its first beat that is heard.
+ */
+function handOver(a: { bpm: number; beats: number[] }, b: { bpm: number; beats: number[] }, gain: Float32Array, rate: number): [number[], number[]] {
+  const pa = (60 * rate) / a.bpm, pb = (60 * rate) / b.bpm, reach = WINDOW_S * rate;
+  if (b.beats[0] - a.beats.at(-1)! > reach) return [a.beats, b.beats];
+  const on = extended(a.beats, pa, 1, Math.min(gain.length - 1, b.beats[0] + reach, b.beats.at(-1)!)), back = extended(b.beats, pb, -1, Math.max(0, a.beats.at(-1)! - reach, a.beats[0])), at = (t: number): number => Math.max(gain[t - 1] ?? 0, gain[t] ?? 0, gain[t + 1] ?? 0);
+  // best the old tempo can do up to each of its beats, and what the new one does from each of its own
+  const before = [0]; let sum = 0;
+  for (const t of on) { sum += at(t); before.push(Math.max(before.at(-1)!, sum)); }
+  const fits = new Float64Array(back.length);
+  for (let j = back.length - 1, after = 0, k = on.length; j >= 0; j--) {
+    after += at(back[j]);
+    while (k > 0 && on[k - 1] > back[j] - NEAREST * Math.min(pa, pb)) k--;
+    fits[j] = after + before[k];
+  }
+  // the beat on which the tempo changes ends the old count and starts the new one: it fits both, and belongs to the new
+  const best = fits.reduce((m, v) => Math.max(m, v), -Infinity), cut = fits.findIndex((v) => v >= best - TIE);
+  return [on.filter((t) => t <= back[cut] - NEAREST * Math.min(pa, pb)), back.slice(cut)];
 }
 
 /** Keeps the beats that stand out from what lies around them. A quiet stretch between two of the same tempo is counted through. */

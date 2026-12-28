@@ -40,6 +40,11 @@ test('a whole song is read at once: chords, bars, tempo and key, each at its pla
   expect(model.runs).toBeLessThan(14);                               // a few long looks, not one every quarter second
   expect(said.at(-1)).toBe(1); expect([...said].sort((a, b) => a - b)).toEqual(said);
 });
+test('a new tempo and a new time signature are written on the very beat they start', async () => {
+  const until = groove(Array(16).fill({ beats: 4 }), 120), at = until.downbeats[15] + 2, g = groove([...Array(32).fill({ beats: 4 }), ...Array(12).fill({ beats: 3 })], (t) => (t < at - 0.01 ? 120 : 150)), { song } = await read(g);
+  const tempo = song.readings.find((r) => r.bpm === 150)!, meter = song.readings.find((r) => r.meter?.beats === 3)!;
+  expect(Math.abs(tempo.t - g.downbeats[16])).toBeLessThan(0.04); expect(Math.abs(meter.t - g.downbeats[32])).toBeLessThan(0.04);
+});
 test('every moment of the song has its fingerprint, so that it is recognised elsewhere', async () => {
   const g = groove(Array(12).fill({ beats: 4 }), 120), { song } = await read(g); expect(song.prints.length).toBeGreaterThan(((g.audio.length / SR) - 0.6) * (22050 / 1024));
 });

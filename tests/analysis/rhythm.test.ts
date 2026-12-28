@@ -93,6 +93,17 @@ test('the beat keeps its place through a stretch played off the beat', () => {
   const { r } = listen({ ...a, audio }); for (const b of a.beats.filter((t) => t > to + 2 && t < a.beats.at(-1)! - 0.5)) expect(Math.min(...r.beats.map((q) => Math.abs(q - b))), `${b}`).toBeLessThan(0.05);
   for (const b of a.beats.filter((t) => t > from + 1 && t < to - 1)) expect(Math.min(...r.beats.map((q) => Math.abs(q - b))), `${b}`).toBeLessThan(0.05);
 });
+describe('the moment a tempo changes', () => {
+  // the bar before may be silent, soft, or a drum fill: the change belongs to the first beat of the new tempo all the same
+  test.each<[number, number, string]>([[153, 120, 'plain'], [153, 120, 'soft'], [120, 153, 'silent'], [140, 90, 'silent'], [153, 120, 'silent'], [90, 140, 'soft'], [80, 120, 'plain']])('%i to %i, the bar before %s', (a, b, before) => {
+    const until = groove(bars(24, 4), a), at = until.downbeats[23] + 240 / a, g = groove(bars(48, 4), (t) => (t < at - 0.01 ? a : b)), audio = g.audio.slice(), change = g.downbeats[24];
+    if (before !== 'plain') for (let i = Math.round(g.downbeats[23] * SR); i < change * SR - 400; i++) audio[i] *= before === 'silent' ? 0 : 0.12;
+    const r = new RhythmTracker(SR); r.push(audio); for (const c of g.changes) r.noteChordChange(c, 1); r.update(true);
+    expect(r.readingAt(change - 0.1).bpm).toBe(a); expect(r.readingAt(change + 0.02).bpm).toBe(b);
+    for (const t of g.beats.filter((q) => Math.abs(q - change) < 4)) expect(Math.min(...r.beats.map((q) => Math.abs(q - t))), `${t - change}`).toBeLessThan(0.05);
+    expect(r.beatsFrom(change - 0.05)[0]).toMatchObject({ at: 0 });
+  });
+});
 describe('beat 1', () => {
   test('stays put when chords come a beat early or late for many bars', () => {
     const g = groove(bars(48, 4), 160), step = 60 / 160;

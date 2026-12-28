@@ -74,7 +74,7 @@ async function run(): Promise<void> {
     const chords = timeline.chords, key = timeline.key;
     shown.draw({
       moment: timeline.at(sec), strip: barStrip(near, chords.map((c) => c.startSec), sec), measures: () => layoutChart(near, chords, sec, song.to),
-      key: key ? formatKey(key) : '', bpm: said?.bpm ?? null, meter: m ? `${m.beats}/${m.unit}` : '', dotted: m?.unit === 8 && m.beats % 3 === 0,
+      key: key ? formatKey(key) : '', bpm: said?.bpm ?? null, meter: m ? `${m.beats}/${m.unit}` : '', dotted: m?.unit === 8 && m.beats % 3 === 0, certain: true,
     });
   };
   const draw = (): void => {

@@ -15,10 +15,13 @@ export interface Piece { from: number; to: number; prints: Uint32Array; chords: 
 /** `key` is what a site calls the song, where it was read whole: then second 0 is the player's own. */
 export interface SongMap { id: string; key?: string; version: string; title: string; heardAt: number; pieces: Piece[] }
 
-/** Key, tempo and time signature between two moments, as changes only. `move` is added to the times. */
-export function readingsOf(source: { readingAt(sec: number): Says }, from: number, to: number, move = 0): Piece['readings'] {
+/** Key, tempo and time signature between two moments, as changes only, each on the very beat it happens. `move` is added to the times. */
+export function readingsOf(source: { readingAt(sec: number): Says; beatsFrom(sec: number): BeatInBar[] }, from: number, to: number, move = 0): Piece['readings'] {
   const out: Piece['readings'] = [];
-  for (let t = from; t < to; t += READ_EVERY_S) { const { key, bpm, meter } = source.readingAt(t), r = { t: t + move, key, bpm, meter }, last = out.at(-1); if (!last || JSON.stringify({ ...last, t: 0 }) !== JSON.stringify({ ...r, t: 0 })) out.push(r); }
+  const times = source.beatsFrom(from).map((b) => b.t).filter((t) => t > from && t < to), on = (t: number): boolean => { const k = times.findLastIndex((q) => q <= t + READ_EVERY_S); return k >= 0 && Math.abs(times[k] - t) < READ_EVERY_S; };
+  // between beats only where there are none for a while, as in a lull
+  for (let t = from; t < to; t += READ_EVERY_S) if (t === from || !on(t)) times.push(t);
+  for (const t of times.sort((a, b) => a - b)) { const { key, bpm, meter } = source.readingAt(t), r = { t: t + move, key, bpm, meter }, last = out.at(-1); if (!last || JSON.stringify({ ...last, t: 0 }) !== JSON.stringify({ ...r, t: 0 })) out.push(r); }
   return out;
 }
 

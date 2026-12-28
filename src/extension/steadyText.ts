@@ -12,5 +12,7 @@ export class SteadyText {
     if (now - this.#since >= this.#lastMs) this.#shown = value;
     return this.#shown;
   }
+  /** Shows a value at once. */
+  set(value: string): string { return (this.#shown = this.#next = value); }
   clear(): void { this.#shown = this.#next = ''; }
 }
