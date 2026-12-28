@@ -75,7 +75,7 @@ States:
 
 | State | Panel shows |
 |---|---|
-| Start, or after a skip | "Rendering..." for about 4 s, no sound |
+| Start, or after a skip | "Listening ahead..." for about 4 s, no sound |
 | Playing | The chosen view, key, tempo and time signature |
 | No harmony (drums, speech, silence) | `N.C.` |
 | Tempo, time signature or key not certain | That item is left blank, not guessed. With no beat, the Now view hides the bar and the Chart view asks for a steady beat |
@@ -106,7 +106,7 @@ Working reference: `design/panel-mockup.html`. Main rules, chosen by Chris: `emi
 - **Type:** chords in bold Charter, like engraved sheet music, with real sharp and flat signs. Everything else in the system font.
 - **Chord changes are never animated.** They happen every second or two and must land exactly with the sound.
 - The panel opens from the toolbar corner in 200 ms and closes the same way in 150 ms.
-- "Rendering..." shows a line that fills in exactly 4 s, because that is the real wait.
+- "Listening ahead..." shows a line that fills in exactly 4 s, because that is the real wait.
 - Dragging follows the pointer exactly, carries momentum, resists at the edges, and can be caught mid-movement.
 - The panel is 480 x 196 px in both views and never changes size. Long chords shrink to fit.
 - The view switch slides in 160 ms. The views themselves swap at once.

@@ -272,7 +272,7 @@ export class DelayLine {
 - Produces:
 
 ```ts
-export type Status = 'rendering' | 'playing' | 'paused' | 'slow' | 'blocked' | 'off';
+export type Status = 'listening' | 'playing' | 'paused' | 'slow' | 'blocked' | 'off';
 export type Msg =
   | { type: 'start'; streamId: string; tabId: number; epoch: number }
   | { type: 'stop' }
@@ -585,7 +585,7 @@ export class Panel {
   - An event at 10.0 s is not due at `playedSec` 9.99 and is due at 10.0.
   - After 20 epoch changes in one second, `due` returns nothing from an earlier epoch.
   - A revision arriving after its chord was shown is due immediately.
-  - Panel text: rendering is `Rendering...`; no harmony is `N.C.`; blocked is `Can't capture audio from <site>. Normal playback restored.`; slow is `Falling behind`.
+  - Panel text: listening is `Listening ahead...`; no harmony is `N.C.`; blocked is `Can't capture audio from <site>. Normal playback restored.`; slow is `Falling behind`.
   - Now view: previous, current, next and next but one fill the four slots; unknown ones are blank, never guessed.
   - Chart layout is a pure function from chords, beats and signature to cells: `C . . C/E`; chords at 0 and 0.5 in one beat share one line; chords at 0.25 or 0.75 get two lines; swung offbeats (0.6-0.7) are written as eighths; a chord held over a bar line shows dots in the next bar; 6/8, 9/8 and 12/8 group three eighths under one line; a pickup bar is only as long as its beats; a signature change starts a new bar with the right number of beats.
   - The highlight changes at the chord's exact time, not its written position.
@@ -600,7 +600,7 @@ export class Panel {
 - [ ] **Step 4: Implement.** The worker averages the channels to mono, resamples and updates every 0.25 s. Send status `slow` when p95 of the last 20 updates exceeds 0.35 s, and `playing` once it recovers. The panel sits in a shadow root so page styles cannot affect it, and can be dragged.
 - [ ] **Step 5:** Run. Expected: PASS.
 - [ ] **Step 6:** Run the `review-animations` checklist on the panel and fix every block. Play motion at 5x slower in DevTools and look for jumps.
-- [ ] **Step 7: Check in Chrome** on YouTube and Spotify, in light and dark page themes and in full screen: chords change with the sound; pausing freezes them; skipping shows `Rendering...`; blocking the worker for 5 s in DevTools leaves the sound unbroken.
+- [ ] **Step 7: Check in Chrome** on YouTube and Spotify, in light and dark page themes and in full screen: chords change with the sound; pausing freezes them; skipping shows `Listening ahead...`; blocking the worker for 5 s in DevTools leaves the sound unbroken.
 - [ ] **Step 8:** Commit.
 
 ### Task 17: Accuracy on real songs
