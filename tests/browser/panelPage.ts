@@ -13,10 +13,10 @@ const LONG = [label(6, 'm7b5', 1), label(10, 'maj7', 8), label(8, 'm7b5', 3), la
 const PLAIN = [label(8, 'maj7', 8), label(7, 'm7', 7), label(0, '7', 4), label(5, 'm7', 5), label(3, 'maj', 7), label(1, 'maj7', 1), label(3, 'sus4', 3)];
 Object.assign(globalThis, {
   loadFont: () => loadFont(document),
-  make(view: View, beatsPerBar: number, chordEvery: number, plain = false) {
+  make(view: View, beatsPerBar: number, chordEvery: number, plain = false, pickup = 0) {
     const t = new Timeline(), events: ChordEvent[] = Array.from({ length: 80 }, (_, i) => ({ id: i + 1, startSec: i * chordEvery, label: (plain ? PLAIN : LONG)[i % (plain ? PLAIN : LONG).length], revised: false }));
     t.reset(1); t.detailed = true; t.add(1, events);
-    const beats: BeatInBar[] = Array.from({ length: 120 }, (_, i) => ({ t: i * 0.5, bar: 1 + Math.floor(i / beatsPerBar), at: i % beatsPerBar, beats: beatsPerBar, unit: 4 })), log: unknown[] = [];
+    const beats: BeatInBar[] = Array.from({ length: 120 }, (_, i) => ({ t: i * 0.5, bar: pickup ? Math.floor((i + beatsPerBar - pickup) / beatsPerBar) : 1 + Math.floor(i / beatsPerBar), at: (i + (pickup && beatsPerBar - pickup)) % beatsPerBar, beats: beatsPerBar, unit: 4 })), log: unknown[] = [];
     const panel = new Panel({ close: () => log.push('close'), transpose: (n) => log.push(n), settings: (s) => log.push(`${+s.metronome}${+s.detailed}${+s.numbers} ${s.countIn} ${s.volume}`), view: (v) => log.push(v), moved: (p) => log.push(p), seek: (sec) => log.push(`seek ${sec}`) }, { view });
     panel.mount(document); panel.setStatus('playing', 'Test');
     let all: ReturnType<typeof layoutChart<ChordView>> | undefined; panel.whole = true;

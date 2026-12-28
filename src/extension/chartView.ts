@@ -26,9 +26,11 @@ export class ChartView {
     const fresh = measures !== this.#measures && this.#draw(measures);
     const lit = this.#written.findLast((w) => w.at <= sec)?.e ?? null;
     if (lit !== this.#lit) { this.#lit?.classList.remove('on'); lit?.classList.add('on'); this.#lit = lit; }
-    const line = Math.max(0, this.#lines.findLastIndex((l) => l.start <= sec + 0.05)), first = this.#line < 0;
-    if (!this.#following.follows(performance.now(), paused)) { this.#line = -2; return; }
-    if (line !== this.#line || fresh) { this.#line = line; this.#glide.to((this.#lines[Math.max(0, line - 1)]?.e.offsetTop ?? 0), fresh || (first && !this.#glide.moving && this.#lines.length === 0)); }
+    const line = Math.max(0, this.#lines.findLastIndex((l) => l.start <= sec + 0.05));
+    const follows = this.#following.follows(performance.now(), paused);
+    this.root.classList.toggle('away', !follows || this.#glide.moving);
+    if (!follows) { this.#line = -2; return; }
+    if (line !== this.#line || fresh) { this.#line = line; this.#glide.to((this.#lines[Math.max(0, line - 1)]?.e.offsetTop ?? 0), fresh); }
   }
 
   #draw(measures: Measure<ChordView>[]): boolean {
@@ -39,8 +41,7 @@ export class ChartView {
     const boxes = measures.map((m, k) => {
       const last = measures[k + 1]?.line !== m.line, opens = measures[k - 1]?.line !== m.line, box = el('div', last ? 'measure last' : 'measure');
       box.append(...m.cells.map((c) => this.#cell(c)));
-      if (last && opens) box.style.gridColumn = '1';
-      if (opens) this.#lines.push({ start: m.start, e: box });
+      if (opens) { box.style.gridColumn = '1'; this.#lines.push({ start: m.start, e: box }); }        // a pickup has a line to itself
       return box;
     });
     this.root.replaceChildren(...boxes);

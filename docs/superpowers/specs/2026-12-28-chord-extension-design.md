@@ -246,21 +246,30 @@ Fallback if targets are missed: BeatNet, a small network built for live beat and
 ### Chords from repeats
 
 - Songs come back to their verses and choruses. Every beat is compared with every other a whole number of bars away; where it and the eight beats either side agree, their readings are blended before the chords are decided. Not done when following live.
+- Short chords: a change on a beat needs little proof (cost 2, was 6). Of the one-beat chords in the score 76% are found, of those that go there and back (A-B-A) 59%; with no threshold at all the model alone hears 55%, so the rest is misheard, not filtered.
 - Our own bass reader is left out here: once rounds are blended the model alone is better.
 - What is added to a triad is decided last, from the whole chord in all its rounds: the model's odds for the 7th together with how loud the 7th is.
 - Measured on "Kau 1, 2, 3...": root 81 to 85%, root and bass 70 to 75%, slash chords 44 to 51% with 1% false, 7ths and up 34 to 71% with 8% claimed where the score has none (mostly minors the score writes plain). 9ths and 11ths in that score are almost never heard by the model.
 
+### Moving about in the song
+
+- **[Chris]** The Now view is a ribbon of every chord, scrolled sideways; the chord being heard is large and always in the same place. The Chart holds every bar, scrolled up and down.
+- **[Chris]** Clicking a chord in either view, or a beat's dot in the Chart, takes the song there. Playing, it plays on; paused, it stays paused; with a count-in, it is counted in to that beat.
+- Scrolling stops the view following the song. Four seconds after the last scroll it glides back with a spring that never overshoots; paused, it stays. A new chord on the ribbon is never animated; the Chart glides on by a line. **[Call]**
+- A press that hardly moves is a click; anything more drags the panel, also when it starts on a chord. Stopping a moving panel is not a click.
+- Only for songs read whole. Following live, the views scroll over what has been heard, but cannot move the player.
+
 ### Settings
 
 - A gear opens a card under the panel, or above it near the bottom of the window, so the chords stay in view while they change. It grows from the gear in 180 ms and goes back in 120. A click elsewhere, the gear or Escape closes it.
-- Metronome on or off, its volume, bars of count-in (off to 4); detailed chords; number notation. All are kept for every page. Defaults: everything off, volume 60%.
+- Metronome on or off, its volume, beats of count-in (off to 16); detailed chords; number notation. All are kept for every page. Defaults: everything off, volume 60%.
 - Simple chords are the plain triad with its slash bass; sus, dim and aug keep their name.
 - Numbers count from the home note of the key each chord is in, or of its relative major in a minor key, as hymn books do. They do not move when transposed. **[Call]**
 
 ### Metronome
 
 - The tempo is a button too: pressing it turns the click on. A knock on wood, higher on beat 1; its overtones fit no key.
-- Count-in: starting the player makes it wait while whole bars are counted. From the middle of a bar it first goes back to that bar's beat 1. Pressing play again skips the count. Only where a song was read whole. Measured: the song comes in within 25 ms of the beat.
+- Count-in, in beats **[Chris]**: starting the player makes it wait while they are counted, and the song comes in on the beat it stood on, or the last one before it. The accent stays on the song's own beat 1. Pressing play again skips the count. Only where a song was read whole. Measured: the song comes in within 25 ms of the beat.
 - Clicks are planned 0.6 s ahead from the player's position and played by the hidden page, so they are never recorded, delayed or transposed. A skip, pause or change of speed takes back what was planned.
 - Beat times are evened out over the eight beats either side within one tempo. Measured: 374 to 378 ms apart at 160.
 - The needle in the icon swings with the song itself, without easing. It stands still with reduced motion.

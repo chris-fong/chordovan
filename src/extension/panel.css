@@ -41,7 +41,7 @@ button:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory)
 .metronome[aria-pressed="true"] { background: var(--rosewood); color: var(--ivory); }
 .needle { transform-origin: 9px 13px; }
 .metronome[aria-pressed="true"] .needle { stroke: var(--brass); }
-@media (hover: hover) and (pointer: fine) { .metronome:hover { color: var(--ivory); } }
+@media (hover: hover) and (pointer: fine) { .metronome:hover, .view button:hover { color: var(--ivory); } }
 
 /* The card grows out of the gear and goes back into it, a little faster */
 .settings { position: absolute; right: 0; top: calc(100% + 8px); box-sizing: border-box; width: 264px; padding: 6px 8px 6px 16px; background: var(--felt); color: var(--ivory); border-radius: 14px; cursor: default;
@@ -54,7 +54,8 @@ button:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory)
 .setting:has(small) { min-height: 44px; }
 .setting.off { opacity: .45; }
 .settings hr { all: unset; display: block; height: 1px; margin: 5px 8px 5px 0; background: var(--rosewood); }
-.switch { flex: none; position: relative; width: 36px; height: 22px; border-radius: 11px; background: var(--ebony); transition: background-color 160ms ease; }
+.switch { flex: none; position: relative; width: 36px; height: 22px; border-radius: 11px; background: var(--ebony); transition: background-color 160ms ease, scale 120ms var(--ease-out); }
+.setting:active .switch { scale: .96; }
 .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--rose); transition: transform 160ms var(--ease-out), background-color 160ms ease; }
 .setting[aria-checked="true"] .switch { background: var(--rosewood); }
 .setting[aria-checked="true"] .switch::after { transform: translateX(14px); background: var(--ivory); }
@@ -68,12 +69,13 @@ button:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory)
 .view { position: relative; display: grid; grid-template-columns: 1fr 1fr; border-radius: 8px; background: var(--ebony); padding: 2px; }
 .view::before { content: ""; position: absolute; inset: 2px 50% 2px 2px; border-radius: 6px; background: var(--rosewood); transition: transform 160ms var(--ease-out); }
 .panel[data-view="chart"] .view::before { transform: translateX(100%); }
-.view button { position: relative; height: 26px; padding: 0 9px; line-height: 26px; color: var(--rose); border-radius: 6px; }
+.view button { position: relative; height: 26px; padding: 0 9px; line-height: 26px; color: var(--rose); border-radius: 6px; transition: scale 120ms var(--ease-out); }
+.view button:active { scale: .96; }
 .view button[aria-pressed="true"] { color: var(--ivory); }
 
 /* Every chord of the song on one ribbon. A new chord is simply there: it must land with the sound. Only scrolling moves */
 .scrolls { scrollbar-width: none; overscroll-behavior: contain; }
-.row { position: relative; display: flex; align-items: baseline; gap: 14px; align-self: center; min-width: 0; margin: 0 -10px 0 -18px; padding: 6px 60% 6px 90px; overflow-x: auto; touch-action: pan-x;
+.row { position: relative; display: flex; align-items: baseline; gap: 14px; align-self: center; min-width: 0; margin: 0 -10px 0 -18px; padding: 6px 100% 6px 90px; overflow-x: auto; touch-action: pan-x;
   mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 28px), transparent); }
 .chord { flex: none; display: flex; align-items: baseline; white-space: nowrap; font: 700 72px/1 var(--music); letter-spacing: -.025em; }
 .near { position: relative; font-size: 26px; color: var(--rose); letter-spacing: -.01em; }
@@ -96,6 +98,8 @@ sup { font-size: .46em; line-height: 1; vertical-align: baseline; position: rela
 
 /* Two bars a line, a dot for each held beat, a line on top for chords inside one beat */
 .chart { position: relative; display: none; align-self: center; align-content: start; max-height: 120px; overflow-y: auto; touch-action: pan-y; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; margin-right: 8px; font: 700 21px/32px var(--music); letter-spacing: -.01em; color: var(--rose); }
+/* while it is between two lines, they fade out at the edges */
+.chart.away { mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
 .measure { display: flex; min-width: 0; overflow: hidden; height: 36px; padding: 0 .38em; border-left: 1.5px solid; box-sizing: border-box; }
 .measure.last { border-right: 1.5px solid; }
 .beat { flex: 1 1 0; display: flex; justify-content: space-between; gap: .19em; padding-top: 3px; margin-right: .28em; white-space: nowrap; }
@@ -137,7 +141,7 @@ sup { font-size: .46em; line-height: 1; vertical-align: baseline; position: rela
 @media (prefers-reduced-motion: reduce) {
   .panel, .panel.closed { scale: 1; transition-property: opacity; }
   @starting-style { .panel { scale: 1; } }
-  .close:active, .step:active, .gear:active, .metronome:active { scale: 1; }
+  .close:active, .step:active, .gear:active, .metronome:active, .view button:active, .setting:active .switch, .whole :is(.chord, .written):active { scale: 1; }
   .settings, .settings.open { scale: 1; }
   .switch::after { transition: background-color 160ms ease; }
   .view::before { transition: none; }
