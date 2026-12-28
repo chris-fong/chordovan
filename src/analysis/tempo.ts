@@ -220,7 +220,7 @@ export function runTempo(strength: Float32Array, rate: number, from: number, to:
   return { bpm: best.bpm, lead: best.score - Math.max(...others), beats: layGrid(gain, rate, from, to, best.bpm).beats() };
 }
 
-const WINDOW_S = 8, SURE = 12, NEAREST = 0.6, TIE = 2;
+const WINDOW_S = 8, SURE = 12, NEAREST = 0.6, TIE = 2, OFF_BEAT = 12;
 /** The beats of a stretch, straightened near one end by those further in and counted on past it for a while. `way` is 1 for its end, -1 for its start. */
 function extended(beats: number[], period: number, way: 1 | -1, until: number): number[] {
   const list = way === 1 ? beats : [...beats].reverse(), edge = Math.min(4, list.length >> 2), n = list.length, sure = list.slice(Math.max(0, n - edge - SURE), n - edge);
@@ -245,7 +245,9 @@ function handOver(a: { bpm: number; beats: number[] }, b: { bpm: number; beats: 
   for (let j = back.length - 1, after = 0, k = on.length; j >= 0; j--) {
     after += at(back[j]);
     while (k > 0 && on[k - 1] > back[j] - NEAREST * Math.min(pa, pb)) k--;
-    fits[j] = after + before[k];
+    // bands change tempo on a beat, so a new count that starts between two old beats needs more to show for it
+    const off = Math.min(...[on[k - 1], on[k], on[k + 1]].map((t) => (t === undefined ? pa / 2 : Math.abs(back[j] - t)))) / (pa / 2);
+    fits[j] = after + before[k] - OFF_BEAT * Math.min(1, off);
   }
   // the beat on which the tempo changes ends the old count and starts the new one: it fits both, and belongs to the new
   const best = fits.reduce((m, v) => Math.max(m, v), -Infinity), cut = fits.findIndex((v) => v >= best - TIE);
