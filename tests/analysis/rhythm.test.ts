@@ -24,16 +24,16 @@ function hits(g: Groove, ms: number, from = 6): number {
 }
 
 describe('tempo', () => {
-  test.each([60, 92, 120, 180])('%i BPM is right after 6 s', (bpm) => {
-    const { log } = listen(groove(bars(Math.ceil((14 * bpm) / 240), 4), bpm)), late = log.filter((l) => l.now > 7);
-    for (const l of late) expect(Math.abs(l.bpm! / bpm - 1), `${l.now} s: ${l.bpm}`).toBeLessThan(0.01);
+  test.each([60, 92, 120, 180])('%i BPM shows within 15 s, and nothing else is ever shown', (bpm) => {
+    const { log } = listen(groove(bars(Math.ceil((22 * bpm) / 240), 4), bpm));
+    expect(new Set(log.filter((l) => l.bpm !== null).map((l) => l.bpm))).toEqual(new Set([bpm])); for (const l of log.filter((q) => q.now > 15)) expect(l.bpm, `${l.now} s`).toBe(bpm);
   });
   test('follows a speed-up from 100 to 130', () => expect(hits(groove(bars(16, 4), (t) => Math.min(130, 100 + t)), 70)).toBeGreaterThanOrEqual(0.95));
   test('follows a tempo that swings by 8%', () => expect(hits(groove(bars(16, 4), (t) => 110 * (1 + 0.08 * Math.sin((2 * Math.PI * t) / 10))), 70)).toBeGreaterThanOrEqual(0.9));
-  test('recovers from a jump, and says nothing wrong for long', () => {
-    const g = groove(bars(16, 4), (t) => (t < 14 ? 90 : 140)), jump = g.beats.find((b, i) => g.beats[i + 1] - b < 0.5)!, { log } = listen(g);
-    for (const l of log.filter((q) => q.now > jump + 6)) expect(Math.abs(l.bpm! / 140 - 1), `${l.now} s: ${l.bpm}`).toBeLessThan(0.02);
-    expect(log.filter((l) => l.now > 7 && l.bpm !== null && Math.abs(l.bpm / 90 - 1) > 0.03 && Math.abs(l.bpm / 140 - 1) > 0.03).length / 4).toBeLessThan(3.5);
+  test('recovers from a jump, and shows no wrong number on the way', () => {
+    const g = groove(bars(24, 4), (t) => (t < 20 ? 90 : 140)), jump = g.beats.find((b, i) => g.beats[i + 1] - b < 0.5)!, { log } = listen(g);
+    for (const l of log.filter((q) => q.now > jump + 14)) expect(l.bpm, `${l.now} s`).toBe(140);
+    expect([...new Set(log.map((l) => l.bpm))].filter((v) => v !== null)).toEqual([90, 140]); expect(log.filter((l) => l.now > jump + 6 && l.bpm === 90)).toEqual([]);
   });
   test('a held pad and silence have no beat', () => {
     const pad = chord([48, 60, 64, 67], 12, { decay: 1000, harmonics: 4 });
@@ -42,6 +42,12 @@ describe('tempo', () => {
   test('steady hiss has no beat', () => { const { r } = listen({ audio: noise(12, 0.1), beats: [], downbeats: [], bars: [], changes: [] }); expect(r.bpm).toBeNull(); });
 });
 
+test('the number shown is the exact one, from first to last', () => {
+  for (const bpm of [80, 97, 128, 160]) {
+    const said = new Set<number>(), g = groove(bars(14, 4), (t) => bpm * (1 + 0.012 * Math.sin(5 * t)));
+    listen(g, (k, now) => { const v = k.readingAt(now - 4).bpm; if (v !== null) said.add(Math.round(v)); }); expect([...said], `${bpm}`).toEqual([bpm]);
+  }
+});
 describe('time signature', () => {
   test.each<[string, number, 4 | 8, number]>([['4/4', 4, 4, 100], ['3/4', 3, 4, 120], ['5/4', 5, 4, 120], ['7/4', 7, 4, 140], ['6/8', 6, 8, 70], ['9/8', 9, 8, 66], ['12/8', 12, 8, 66], ['7/8', 7, 8, 105]])('%s is found within 4 bars and kept', (name, beats, unit, bpm) => {
     const g = groove(bars(12, beats, unit), bpm), { log } = listen(g), from = Math.max(g.downbeats[4], 6) + 1.8;

@@ -4,7 +4,7 @@ import type { BeatInBar } from '../analysis/rhythm.ts';
 import type { ChordLabel } from '../analysis/types.ts';
 
 /** Raised when the analysis changes enough that older maps should be learned again. */
-export const MAP_VERSION = 1;
+export const MAP_VERSION = 2;
 const AS_LONG = 1.2, SLIVER_S = 1, BACK_S = 30, AHEAD_S = 40, KNOWN_IDS = 1e6;
 
 export type Says = Pick<Reading, 'key' | 'bpm' | 'meter'>;

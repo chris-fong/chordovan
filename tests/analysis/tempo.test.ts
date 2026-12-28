@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { random } from '../fixtures.ts';
-import { pollTempo, TempoLock, tempoSections } from '../../src/analysis/tempo.ts';
+import { fitTempo, pollTempo, runTempo, TempoLock, tempoSections } from '../../src/analysis/tempo.ts';
 
 const RATE = 100;
 /** A curve with a hit on every beat, some weaker hits between, and a noisy floor. `bpm` 0 is a stretch without beats. */
@@ -53,4 +53,24 @@ test('hearing it bit by bit ends the same as hearing it at once, and only so muc
   const short = new TempoLock(RATE, 40); for (let i = 0; i < s.length; i += 25) { short.push(s.subarray(i, i + 25)); short.beats(); }
   expect(short.dropped).toBeGreaterThan(0); const late = short.beats(); expect(late[0]).toBeGreaterThanOrEqual(short.dropped); expect(late.at(-1)!).toBeGreaterThan(s.length - 100);
   expect(Math.round(tempoSections(late.map((f) => f / RATE)).at(-1)!.bpm)).toBe(153);
+});
+test('a tempo is fitted through every beat, with an honest margin', () => {
+  const r = random(8), at = (n: number, bpm: number, shake: number) => Array.from({ length: n }, (_, i) => 3 + (i * 60) / bpm + shake * r());
+  const long = fitTempo([at(200, 160, 0.02)])!; expect(Math.abs(long.bpm - 160)).toBeLessThan(0.1); expect(long.margin).toBeLessThan(0.15);
+  const short = fitTempo([at(10, 160, 0.02)])!; expect(short.margin).toBeGreaterThan(0.2); expect(Math.abs(short.bpm - 160)).toBeLessThan(5 * short.margin);
+  const odd = at(60, 120, 0.005); odd[30] += 0.12; expect(Math.abs(fitTempo([odd])!.bpm - 120)).toBeLessThan(0.1); expect(fitTempo([[1, 2]])).toBeNull(); expect(fitTempo([])).toBeNull();
+  const slip = at(130, 160, 0.01).map((t, i) => (i > 60 ? t + 0.13 : t)); expect(Math.abs(fitTempo([slip])!.bpm - 160)).toBeLessThan(0.15);
+});
+test('running a tempo over the song: the right one fits best, between the steps of the clock too', () => {
+  for (const bpm of [160, 153, 97.5]) { const { s } = curve([{ sec: 40, bpm, shake: 0.012 }]), run = runTempo(s, RATE, 0, s.length, bpm * 1.018); expect(Math.abs(run.bpm - bpm), `${bpm}: ${run.bpm}`).toBeLessThan(0.3); }
+});
+test('through a soft passage the beats stay on the grid', () => {
+  const { s, beats } = curve([{ sec: 60, bpm: 160, shake: 0.008 }], { half: 0.5 }), r = random(12); for (let i = 1500; i < 3500; i++) s[i] = 0.12 * s[i] + 0.5 * Math.abs(r());
+  const found = lock(s).beats.map((f) => f / RATE), soft = beats.filter((b) => b > 16 && b < 34), near = soft.filter((b) => found.some((f) => Math.abs(f - b) < 0.05));
+  expect(near.length / soft.length).toBeGreaterThan(0.95); expect(Math.abs(fitTempo([found])!.bpm - 160)).toBeLessThan(0.3);
+});
+test('players who drift are still followed', () => {
+  const at = (t: number) => 120 * (1 + 0.025 * Math.sin(t / 6)), times: number[] = [0.1]; while (times.at(-1)! < 60) times.push(times.at(-1)! + 60 / at(times.at(-1)!));
+  const s = new Float32Array(6100).fill(0.05); for (const t of times) for (let d = -1; d <= 1; d++) s[Math.round(t * RATE) + d] = d ? 0.5 : 1;
+  const found = lock(s).beats.map((f) => f / RATE); expect(times.filter((b) => found.some((f) => Math.abs(f - b) < 0.05)).length / times.length).toBeGreaterThan(0.95);
 });

@@ -43,7 +43,7 @@ async function run(): Promise<void> {
     transpose: (semitones) => { timeline.transpose = semitones; send({ type: 'transpose', semitones }); },
     view: (view) => void chrome.storage.local.set({ view }),
     moved: (place) => void chrome.storage.local.set({ place }),
-  }, { view: saved.view, waitSec: DELAY_S });
+  }, { view: saved.view, waitSec: DELAY_S, version: chrome.runtime.getManifest().version });
   shown.mount(document, saved.place ?? null);
   shown.setStatus(status, site);
 

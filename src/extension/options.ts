@@ -25,5 +25,6 @@ async function show(): Promise<void> {
   }));
   if (!songs.length) { const item = document.createElement('li'); item.textContent = 'No songs yet. Play one with the chord panel open for at least 45 seconds.'; list.append(item); }
 }
+document.getElementById('version')!.textContent = `Version ${chrome.runtime.getManifest().version}`;
 confirming(all, songStore.clear);
 void show();

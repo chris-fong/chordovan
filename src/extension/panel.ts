@@ -5,6 +5,7 @@ import { el } from './draw.ts';
 import { NowView } from './nowView.ts';
 import css from './panel.css?inline';
 import { Drag, type Place } from './panelDrag.ts';
+import { SteadyText } from './steadyText.ts';
 import type { ChordView, Moment } from './timeline.ts';
 import type { Status } from './messages.ts';
 
@@ -12,7 +13,7 @@ export type View = 'now' | 'chart';
 export interface PanelState { moment: Moment; strip: BarStrip | null; measures: () => Measure<ChordView>[]; key: string; bpm: number | null; dotted: boolean; meter: string }
 export interface PanelHandlers { close(): void; transpose(semitones: number): void; view(v: View): void; moved(p: Place): void }
 
-const EXIT_MS = 150, BPM_STEP = 1.5;
+const EXIT_MS = 150, LASTS_MS = 1000;
 const LABELS: Partial<Record<Status, string>> = { listening: 'Listening ahead...', paused: 'Paused', slow: 'Falling behind' };
 
 /** The panel on the page. Draws what it is told; knows nothing of sound or time. */
@@ -23,6 +24,7 @@ export class Panel {
   readonly #now = new NowView();
   readonly #chart = new ChartView();
   readonly #info = { key: el('span', 'key'), bpm: el('span', 'bpm'), meter: el('span', 'meter') };
+  readonly #steady = { key: new SteadyText(LASTS_MS), bpm: new SteadyText(LASTS_MS), meter: new SteadyText(LASTS_MS) };
   readonly #amount = el('button', 'amount');
   readonly #less = el('button', 'step', '\u2212');
   readonly #more = el('button', 'step', '+');
@@ -35,10 +37,9 @@ export class Panel {
   #drag: Drag | null = null;
   #view: View;
   #semitones = 0;
-  #bpm: number | null = null;
   #state: Status = 'off';
 
-  constructor(on: PanelHandlers, { view = 'now' as View, waitSec = 4 } = {}) {
+  constructor(on: PanelHandlers, { view = 'now' as View, waitSec = 4, version = '' } = {}) {
     this.#on = on; this.#view = view; this.#waitSec = waitSec;
     const top = el('div', 'top'), info = el('span', 'info'), tools = el('span', 'tools'), foot = el('div', 'foot'), stepper = el('span', 'transpose'), views = el('span', 'view'), close = el('button', 'close');
     this.#box.setAttribute('aria-label', 'Chords');
@@ -47,7 +48,7 @@ export class Panel {
     this.#less.addEventListener('click', () => this.#shift(this.#semitones - 1)); this.#more.addEventListener('click', () => this.#shift(this.#semitones + 1)); this.#amount.addEventListener('click', () => this.#shift(0));
     views.setAttribute('role', 'group'); views.setAttribute('aria-label', 'View'); views.append(this.#views.now, this.#views.chart);
     for (const v of ['now', 'chart'] as const) this.#views[v].addEventListener('click', () => this.#choose(v));
-    close.setAttribute('aria-label', 'Turn off chords'); close.addEventListener('click', () => on.close());
+    close.setAttribute('aria-label', 'Turn off chords'); close.title = version ? `Turn off chords (version ${version})` : 'Turn off chords'; close.addEventListener('click', () => on.close());
     close.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>';
     info.append(this.#info.key, stepper, this.#info.bpm, this.#info.meter); tools.append(views, close); top.append(info, tools);
     this.#status.setAttribute('role', 'status'); this.#wait.append(el('i')); foot.append(this.#now.bar, this.#wait, this.#status);
@@ -98,8 +99,9 @@ export class Panel {
     this.#status.textContent = LABELS[status] ?? '';
     for (const a of this.#wait.getAnimations({ subtree: true })) a.cancel();
     if (status === 'listening') {
-      this.#now.clear(); this.#bpm = null;
+      this.#now.clear();
       for (const i of Object.values(this.#info)) i.textContent = '';
+      for (const t of Object.values(this.#steady)) t.clear();
       (this.#wait.firstChild as HTMLElement).animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: this.#waitSec * 1000, fill: 'forwards' });     // the wait really is this long
     }
     if (status === 'blocked') this.#now.message(`Can't capture audio from ${site}. Normal playback restored.`);
@@ -116,15 +118,15 @@ export class Panel {
     else { this.#now.chords(s.moment); this.#now.strip(s.strip, this.#still.matches); }
     const wants = this.#view === 'chart' && !chart && this.#state === 'playing' ? 'No steady beat' : (LABELS[this.#state] ?? '');
     if (this.#status.textContent !== wants) this.#status.textContent = wants;
-    if (s.bpm === null || this.#bpm === null || Math.abs(s.bpm - this.#bpm) >= BPM_STEP) this.#bpm = s.bpm;      // a steady song shows a steady number
-    this.#text(this.#info.key, s.key); this.#text(this.#info.meter, s.meter);
-    this.#text(this.#info.bpm, this.#bpm === null ? '' : `\u2669${s.dotted ? '.' : ''} ${Math.round(this.#bpm)}`);
+    const now = performance.now();
+    this.#text(this.#info.key, this.#steady.key.take(s.key, now)); this.#text(this.#info.meter, this.#steady.meter.take(s.meter, now));
+    this.#text(this.#info.bpm, this.#steady.bpm.take(s.bpm === null ? '' : `\u2669${s.dotted ? '.' : ''} ${Math.round(s.bpm)}`, now));
   }
 
   #text(e: HTMLElement, t: string): void { if (e.textContent !== t) e.textContent = t; }
 
   #choose(v: View): void { this.#view = v; this.#mark(); this.#on.view(v); }
-  #shift(n: number): void { const to = Math.max(-12, Math.min(12, n)); if (to === this.#semitones) return; this.#semitones = to; this.#mark(); this.#on.transpose(to); }
+  #shift(n: number): void { const to = Math.max(-12, Math.min(12, n)); if (to === this.#semitones) return; this.#semitones = to; this.#steady.key.clear(); this.#mark(); this.#on.transpose(to); }
 
   #mark(): void {
     this.#box.dataset.view = this.#view;

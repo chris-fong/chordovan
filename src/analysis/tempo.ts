@@ -3,7 +3,7 @@ const SLOWEST = 48, FASTEST = 235;
 const POLL_S = 8, POLL_EVERY_S = 4, POLL_STEP = 1.012, POLL_BEATS = 4, CLEAR = 0.08;
 // The lock: what a beat gains, and what it costs to drift, to change tempo, or to use a tempo with few votes
 const ZONE = 3, REST = 13, MISSED = -3, DRIFT = 60, DRIFT_MAX = 0.08, CHANGE = 40, UNVOTED = 1.2, USUAL_BPM = 115, USUAL_SPREAD = 0.8, PRIOR = 0.35;
-const LOCAL_S = 4, STANDS_OUT = 1.6, FEW = 6, BRIDGE_S = 30, SAME_TEMPO = 0.03;
+const LOCAL_S = 4, STANDS_OUT = 1.6, FEW = 6, BRIDGE_S = 30, SAME_TEMPO = 0.03, SAME = 0.04;
 // Sections: how far one beat may stray, and how much better two tempos must fit than one
 const STRAY = 0.03, STRAY_MAX = 3, SPLIT = 14, SHORT = 16;
 
@@ -58,6 +58,9 @@ export class TempoLock {
   #read = 0;                                     // frames scored so far
   #polledAt = 0;
   #dropped = 0;
+  #tried = new Map<number, { bpm: number; lead: number; beats: number }>();     // by where each stretch starts
+  /** The stretches of one tempo in the beats last returned. `first` is the number of the first beat. */
+  tempos: { first: number; bpm: number; lead: number }[] = [];
 
   /** `keepS` is how much of the song is remembered. */
   constructor(rate: number, keepS = 600) {
@@ -74,13 +77,13 @@ export class TempoLock {
     if (this.#n + strength.length > this.#keep) this.#drop(Math.min(this.#n, Math.max(strength.length, this.#keep >> 2)));
     if (this.#n + strength.length > this.#strength.length) this.#grow(Math.max(this.#n + strength.length, 2 * this.#strength.length, 30 * this.#rate));
     for (let i = 0; i < strength.length; i++) {
-      const a = Math.min(0.98, Math.max(0.01, strength[i] ** 1.5));
-      this.#strength[this.#n] = strength[i]; this.#hit[this.#n++] = Math.log(a) - Math.log((1 - a) / REST);
+      this.#strength[this.#n] = strength[i]; this.#hit[this.#n++] = hitOf(strength[i]);
     }
   }
 
   beats(): number[] {
     const n = this.#n, rate = this.#rate, periods = this.#periods, k = periods.length;
+    this.tempos = [];
     if (n < 2 * rate) return [];
     if (!this.#polledAt || (n >= this.#polledAt * POLL_AGAIN && n >= this.#polledAt + POLL_AGAIN_S * rate) || n >= this.#polledAt + 20 * rate) this.#poll();
     if (!this.#prior.length) return [];
@@ -89,7 +92,32 @@ export class TempoLock {
     for (let q = Math.max(0, n - periods[k - 1]); q < n; q++) if (this.#top[q] > this.#top[t]) t = q;
     const beats: number[] = [];
     for (let i = this.#topAt[t]; ;) { beats.push(t); const f = this.#from[t * k + i]; if (f === NONE) break; t -= periods[i]; i = f; }
-    return bridge(beats.reverse(), this.#strength.subarray(0, n), rate).map((b) => b + this.#dropped);
+    return this.#exact(bridge(beats.reverse(), this.#strength.subarray(0, n), rate)).map((b) => b + this.#dropped);
+  }
+
+  /** The tracker counts in whole frames and slides along in soft passages, so every stretch of one tempo is run again at its exact tempo. */
+  #exact(beats: number[]): number[] {
+    const sections = tempoSections(beats), strength = this.#strength.subarray(0, this.#n), out: number[] = [], tried = new Map<number, { bpm: number; lead: number; beats: number }>();
+    this.tempos = [];
+    if (!sections.length) return beats;
+    const groups: { from: number; to: number; bpm: number; runs: number[][] }[] = [];
+    for (const q of sections) {
+      const run = beats.filter((b) => b >= q.from && b <= q.to), bpm = (fitTempo([run])?.bpm ?? q.bpm) * this.#rate, g = groups.at(-1);
+      if (g && q.from - g.to < 1 && Math.abs(bpm / g.bpm - 1) <= SAME) { g.to = q.to; g.runs.push(run); g.bpm = (fitTempo(g.runs)?.bpm ?? g.bpm / this.#rate) * this.#rate; } else groups.push({ from: q.from, to: q.to, bpm, runs: [run] });
+    }
+    const gain = gains(this.#hit.subarray(0, this.#n));
+    for (const g of groups) {
+      const size = g.runs.reduce((a, r) => a + r.length, 0), key = [...this.#tried.keys()].find((k) => Math.abs(k - g.from - this.#dropped) < 2 * this.#rate), known = key === undefined ? undefined : this.#tried.get(key)!;
+      const first = Math.max(0, Math.round(g.from - (30 * this.#rate) / g.bpm)), last = Math.min(this.#n, Math.round(g.to + (30 * this.#rate) / g.bpm) + 1);
+      if (size < FEW) { this.tempos.push({ first: out.length, bpm: g.bpm, lead: 0 }); out.push(...g.runs.flat()); continue; }
+      const again = !known || size >= known.beats + Math.max(4, known.beats * TRY_AGAIN) || size < known.beats || Math.abs(known.bpm / g.bpm - 1) > SAME;
+      const run = again ? runTempo(strength, this.#rate, first, last, g.bpm, gain) : { bpm: known.bpm, lead: known.lead, beats: layGrid(gain, this.#rate, first, last, known.bpm).beats() };
+      tried.set(g.from + this.#dropped, { bpm: run.bpm, lead: run.lead, beats: again ? size : known!.beats });
+      this.tempos.push({ first: out.length, bpm: run.bpm, lead: run.lead });
+      const end = out.at(-1) ?? -Infinity; out.push(...run.beats.filter((b) => b - end > (20 * this.#rate) / g.bpm));
+    }
+    this.#tried = tried;
+    return out;
   }
 
   /** Takes the poll and, if it moved, forgets the scores so that the whole song is read with the new votes. */
@@ -138,6 +166,52 @@ export class TempoLock {
     this.#strength = bigger(this.#strength, size); this.#hit = bigger(this.#hit, size); this.#top = bigger(this.#top, size); this.#topAt = bigger(this.#topAt, size);
     this.#total = bigger(this.#total, size * k); this.#from = bigger(this.#from, size * k);
   }
+}
+
+// Running one tempo: what it costs to move the count by a step of the clock, or anywhere at once. Stiff to choose the tempo,
+// because a grid that bends fits any tempo; loose to place the beats, because people are not clocks
+const STIFF = { nudge: 8, slip: 25 }, LOOSE = { nudge: 2.2, slip: 18 }, REACH = 3, TRY = 0.03, TRY_STEP = 0.25, ROUND = 1.5, TRY_AGAIN = 1 / 16, RIVAL_BPM = 0.75;
+
+const hitOf = (strength: number): number => { const a = Math.min(0.98, Math.max(0.01, strength ** 1.5)); return Math.log(a) - Math.log((1 - a) / REST); };
+/** How much each frame looks like a beat, over the frames right after it. */
+function gains(hit: Float32Array): Float32Array {
+  const out = new Float32Array(hit.length);
+  for (let t = 0; t < hit.length; t++) { let g = 0; for (let z = 0; z < ZONE && t + z < hit.length; z++) g += hit[t + z]; out[t] = Math.max(MISSED, g); }
+  return out;
+}
+
+/** Lays a grid of exactly this tempo over the frames and lets it follow the players. The better the tempo, the less it has to move. */
+function layGrid(gain: Float32Array, rate: number, from: number, to: number, bpm: number, { nudge, slip } = LOOSE): { score: number; beats: () => number[] } {
+  const period = (60 * rate) / bpm, width = Math.round(period), count = Math.floor((to - from) / period), back: Int16Array[] = [];
+  const at = (k: number, d: number): number => { const t = Math.round(from + k * period + d); return t >= from && t < to && t < gain.length ? gain[t] : 0; };
+  let score = Float32Array.from({ length: width }, (_, d) => at(0, d));
+  for (let k = 1; k < count; k++) {
+    const next = new Float32Array(width), prev = new Int16Array(width);
+    let top = 0;
+    for (let d = 1; d < width; d++) if (score[d] > score[top]) top = d;
+    for (let d = 0; d < width; d++) {
+      let v = score[top] - slip, f = top;
+      for (let e = -REACH; e <= REACH; e++) { const o = d + e; if (o >= 0 && o < width && score[o] - nudge * Math.abs(e) > v) { v = score[o] - nudge * Math.abs(e); f = o; } }
+      next[d] = v + at(k, d); prev[d] = f;
+    }
+    score = next; back.push(prev);
+  }
+  let end = 0;
+  for (let d = 1; d < width; d++) if (score[d] > score[end]) end = d;
+  return { score: count > 0 ? score[end] : -Infinity, beats: () => { const out: number[] = []; for (let k = count - 1, d = end; k >= 0; k--) { out.push(Math.round(from + k * period + d)); if (k) d = back[k - 1][d]; } return out.reverse(); } };
+}
+
+export interface Run { bpm: number; /** How much better it fits than any tempo that would read differently. */ lead: number; beats: number[] }
+
+/** Runs tempos close to a guess over a stretch of the song and keeps the one that fits best. Whole numbers win a tie: most music is made to a click. */
+export function runTempo(strength: Float32Array, rate: number, from: number, to: number, guess: number, gain = gains(strength.map(hitOf))): Run {
+  const tried: { bpm: number; score: number }[] = [], usual = (to - from) / ((60 * rate) / guess);
+  for (let bpm = Math.floor((guess * (1 - TRY)) / TRY_STEP) * TRY_STEP; bpm <= guess * (1 + TRY); bpm += TRY_STEP) {
+    const count = Math.max(1, Math.floor(((to - from) * bpm) / (60 * rate)));
+    tried.push({ bpm, score: (layGrid(gain, rate, from, to, bpm, STIFF).score * usual) / count + (Number.isInteger(bpm) ? ROUND : 0) });      // per beat, so that more beats are no advantage
+  }
+  const best = tried.reduce((a, t) => (t.score > a.score ? t : a)), others = tried.filter((t) => Math.abs(t.bpm - best.bpm) >= RIVAL_BPM).map((t) => t.score);
+  return { bpm: best.bpm, lead: best.score - Math.max(...others), beats: layGrid(gain, rate, from, to, best.bpm).beats() };
 }
 
 /** Keeps the beats that stand out from what lies around them. A quiet stretch between two of the same tempo is counted through. */
@@ -189,4 +263,31 @@ export function tempoSections(times: number[]): TempoSection[] {
   }
   for (let e = n; e > 0; e = cut[e]) out.push({ from: times[cut[e]], to: times[e], bpm: 60 * Math.exp(-(a[e] - a[cut[e]]) / (e - cut[e])) });
   return out.reverse();
+}
+
+const PAIR = 24;
+
+/**
+ * One tempo for some runs of beats, by vote: every two beats that lie up to 24 apart say what tempo would lead from one to
+ * the other, and the middle vote wins. A place where the count slips spoils only the votes that cross it. `margin` says how
+ * far off the winner may be, in beats a minute.
+ */
+export function fitTempo(runs: number[][]): { bpm: number; margin: number } | null {
+  const votes: { bpm: number; weight: number }[] = [];
+  let apart = 0;
+  for (const t of runs) {
+    const gap = Math.min(PAIR, t.length >> 1);
+    if (gap < 2) continue;
+    for (let i = 0; i + gap < t.length; i++) votes.push({ bpm: (60 * gap) / (t[i + gap] - t[i]), weight: gap });
+    apart += t.length / gap;                                            // about this many votes say something of their own
+  }
+  if (votes.length < 2) return null;
+  const middle = (list: { bpm: number; weight: number }[]): number => {
+    const sorted = [...list].sort((a, b) => a.bpm - b.bpm), half = sorted.reduce((a, v) => a + v.weight, 0) / 2;
+    let sum = 0;
+    for (const v of sorted) { sum += v.weight; if (sum >= half) return v.bpm; }
+    return sorted.at(-1)!.bpm;
+  };
+  const bpm = middle(votes), gap = votes.reduce((a, v) => Math.max(a, v.weight), 0), least = (bpm * bpm * 0.006) / (60 * gap);
+  return { bpm, margin: Math.max(least, 1.5 * middle(votes.map((v) => ({ bpm: Math.abs(v.bpm - bpm), weight: v.weight })))) / Math.sqrt(apart) };
 }

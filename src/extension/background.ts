@@ -2,7 +2,7 @@ import type { StartReply, ToBackground, ToOffscreen } from './messages.ts';
 import { type Action, Session } from './session.ts';
 import { withLimit } from './timeLimit.ts';
 
-const IDLE = 'Show chords for this tab', RUNNING = 'Stop showing chords', START_LIMIT_MS = 8000;
+const VERSION = chrome.runtime.getManifest().version, IDLE = `Show chords for this tab (version ${VERSION})`, RUNNING = `Stop showing chords (version ${VERSION})`, START_LIMIT_MS = 8000;
 
 const hasPage = async (): Promise<boolean> =>
   (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT' as chrome.runtime.ContextType] })).length > 0;
