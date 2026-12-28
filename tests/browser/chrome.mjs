@@ -23,6 +23,9 @@ export async function launch(dist, args = [], headless = true) {
   const profile = mkdtempSync(join(process.env.PROFILE_ROOT ?? tmpdir(), 'chord-'));
   const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [...(headless ? ['--headless=new'] : ['--window-position=-3000,-3000', '--window-size=900,700']), '--remote-debugging-pipe', '--enable-unsafe-extension-debugging',
     `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--disable-audio-output', ...args, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  // On a Mac, clicking the Chrome icon can reach this hidden copy, and quitting then ends the test, not your own Chrome
+  let closing = false;
+  chrome.once('exit', (code, signal) => { if (!closing) { console.error(`TEST CHROME WAS CLOSED FROM OUTSIDE (exit ${code ?? signal}): someone quit Chrome, or it crashed. Not a finding about the extension until ruled out.`); process.exitCode = 1; } });
   let id = 0, buf = ''; const waiting = new Map(), listeners = [];
   chrome.stdio[4].on('data', (d) => {
     buf += d; let i;
@@ -59,6 +62,6 @@ export async function launch(dist, args = [], headless = true) {
   };
   const audioPage = () => attach((t) => t.url === `chrome-extension://${extension}/offscreen.html`);
   const worker = () => attach((t) => t.type === 'service_worker' && t.url.includes(extension));
-  const close = async () => { chrome.kill(); await new Promise((r) => chrome.once('exit', r)); rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
+  const close = async () => { closing = true; if (chrome.exitCode === null && chrome.signalCode === null) { chrome.kill(); await new Promise((r) => chrome.once('exit', r)); } rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
   return { send, evaluate, targets, attach, open, click, spyOnAudioPage, audioPage, worker, close, extension, onEvent: (f) => listeners.push(f) };
 }
