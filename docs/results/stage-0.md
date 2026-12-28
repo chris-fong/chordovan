@@ -10,6 +10,6 @@
 
 Continue to Stage 1, shipping both model sizes: five networks by default, switching to the single one by itself when the computer falls behind. The single one agrees about 3 points less.
 
-## Waiting on Chris
+## Decision
 
-Whether to continue. Continuing also approves the tempo, time signature, key and two-view details in the design.
+Chris, 2026-12-28: build, with both models. This also approves the tempo, time signature, key and two-view details in the design.

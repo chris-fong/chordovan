@@ -1,6 +1,6 @@
 # Chord extension: design
 
-Date: 2026-12-28. Status: approved by Chris 2026-12-28. Rhythm, key display and the two chord views were requested by Chris later that day; their details below await his approval.
+Date: 2026-12-28. Status: approved by Chris 2026-12-28. Rhythm, key display and the two chord views were requested by Chris later that day; their details below were approved by Chris on 2026-12-28 with the decision to build.
 
 Markers: **[Chris]** = decided by Chris. **[Call]** = my proposal, open to change. **[Test]** = unproven, must be tested first.
 
@@ -182,6 +182,7 @@ Every chord must be ready 1.8 s after it is heard by the extension, which leaves
 - **First candidate:** Music X Lab ISMIR 2019 large-vocabulary model, ONNX conversion, about 9 MB, MIT. Separate outputs for triad, bass, 7th, 9th, 11th and 13th.
 - **Concern:** it was built to read whole songs in both directions, and combines five networks. A packaged version claims only 2-5x real time on CPU. Re-reading 10 s of audio four times a second needs far more. Options to test: GPU, one network instead of five, or keeping the forward state and recomputing only the recent part.
 - **Second candidate:** ChordMini ChordNet, about 17 MB, MIT, already demonstrated on WebGPU. Its bass support is not documented, so slash chords would rest on the DSP.
+- **Two sizes ship [Chris, 2026-12-28]:** the full model (five networks averaged) by default, and one of those networks (1.9 MB, 5x faster, slightly less accurate). When updates run too slowly the extension moves to the small one by itself and stays there for that song. "Falling behind" shows only if the small one is also too slow.
 - The model ships inside the extension. Nothing is downloaded at run time.
 
 ### DSP

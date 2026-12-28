@@ -397,9 +397,15 @@ export interface ModelFrames {          // probabilities, row-major per frame
 }
 export interface ChordModel { run(cqt: Float32Array, frames: number): Promise<ModelFrames> }
 export function loadLvcModel(url: string): Promise<ChordModel>;
+export class AdaptiveModel implements ChordModel {       // full first, small once it is too slow
+  constructor(full: ChordModel, small: ChordModel, limitMs?: number);   // default 250
+  readonly usingSmall: boolean;
+  reset(): void;                                          // back to full, for a new song
+  run(cqt: Float32Array, frames: number): Promise<ModelFrames>;
+}
 ```
 
-- [ ] **Step 1: Write failing tests:** every output matches Python onnxruntime within 1e-3 on one fixture; each head sums to 1 per frame within 1e-4; an input whose length is not `frames * 252` throws.
+- [ ] **Step 1: Write failing tests:** every output matches Python onnxruntime within 1e-3 on one fixture; each head sums to 1 per frame within 1e-4; an input whose length is not `frames * 252` throws. `AdaptiveModel`: starts on the full model; moves to the small one when the median of the last 5 runs exceeds the limit; one slow run alone does not move it; never moves back until `reset()`.
 - [ ] **Step 2:** Run. Expected: FAIL.
 - [ ] **Step 3: Implement** using the names in `docs/results/model-io.md`. Apply softmax only if that file says outputs are raw scores. Use the backend that won Task 2, falling back to WASM.
 - [ ] **Step 4:** Run. Expected: PASS. Commit.
