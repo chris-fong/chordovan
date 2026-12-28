@@ -48,11 +48,14 @@ test('gives each chord once, slash included, at the right time', async () => {
 test('every chord is ready within 1.45 s of when it starts', async () => {
   for (const e of await play(song, new Scripted(script))) expect(e.at - e.startSec).toBeLessThanOrEqual(1.45 + 512 / SR);
 });
-test('a bass that arrives late changes the name once, and only once', async () => {
-  const x = join(mix(bar(43, [59, 62, 67], 6), new Float32Array(0)), new Float32Array(0)), late = mix(x.map((v, i) => (i < 1.6 * SR ? v : 0)), join(new Float32Array(Math.round(1.6 * SR)), bar(35, [59, 62, 67], 4.4)));
-  const seen = await play(late, new Scripted([{ from: 0, triad: G, bass: 7 }, { from: 1.6, triad: G, bass: 11 }]));
-  expect(seen.map((e) => [e.text, e.revised])).toEqual([['G', false], ['G/B', true]]);
-  expect(seen[1].id).toBe(seen[0].id); expect(seen[1].startSec).toBe(seen[0].startSec);
+const lateBass = (after: number) => mix(bar(43, [59, 62, 67], 6).map((v, i) => (i < after * SR ? v : 0)), join(new Float32Array(Math.round(after * SR)), bar(35, [59, 62, 67], 6 - after)));
+test('a bass that settles a moment after the chord names the whole chord', async () => {
+  const seen = await play(lateBass(0.3), new Scripted([{ from: 0, triad: G, bass: 7 }, { from: 0.3, triad: G, bass: 11 }])), last = [...new Map(seen.map((e) => [e.id, e])).values()];
+  expect(last.map((e) => e.text)).toEqual(['G/B']); expect(last[0].startSec).toBeLessThan(0.1);
+});
+test('a bass that moves under a held chord is a new chord', async () => {
+  const seen = await play(lateBass(2), new Scripted([{ from: 0, triad: G, bass: 7 }, { from: 2, triad: G, bass: 11 }]));
+  expect(seen.map((e) => [e.text, e.revised])).toEqual([['G', false], ['G/B', false]]); expect(Math.abs(seen[1].startSec - 2)).toBeLessThan(0.15);
 });
 test('silence is no chord, whatever the model says', async () => {
   const seen = await play(join(bar(36, [60, 64, 67]), new Float32Array(SR * 4)), new Scripted([{ from: 0, triad: C, bass: 0 }]));

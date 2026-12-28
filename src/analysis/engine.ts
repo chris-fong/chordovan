@@ -3,18 +3,18 @@ import { BassReader } from './bass.ts';
 import { refineFlatFive, scoreFrames, STATES } from './chordSpace.ts';
 import { ChromaStream } from './chroma.ts';
 import { CQT_HOP, CQT_SR, StreamingCqt } from './cqt.ts';
+import { changeCosts, DECODE, decodeChords, splitState } from './decode.ts';
 import { type KeyReading, KeyTracker } from './keyTracker.ts';
 import { findPeaks, SteadyPeaks } from './peaks.ts';
 import { type BarPosition, type BeatInBar, type Meter, RhythmTracker } from './rhythm.ts';
-import { decideBass, renameByBass } from './slash.ts';
+import { renameByBass } from './slash.ts';
 import { TuningEstimator } from './tuning.ts';
 import type { ChordLabel } from './types.ts';
-import { viterbi } from './viterbi.ts';
 
 /** Seconds of sound the model reads, and how much of it must lie after a chord change before it is announced. */
 export const WINDOW_S = 5, LOOKAHEAD_S = 1.2;
-export const SWITCH_PENALTY = 30, SILENCE_DB = -55;            // tuned in Task 17
-const WINDOW_FRAMES = Math.ceil((WINDOW_S * CQT_SR) / CQT_HOP), RETUNE_CENTS = 10, REVISE_AFTER_S = 0.8;
+export const SILENCE_DB = -55;
+const WINDOW_FRAMES = Math.ceil((WINDOW_S * CQT_SR) / CQT_HOP), RETUNE_CENTS = 10, SETTLE_S = 0.5;
 
 /** `id` stays the same when a chord is announced again with a better name. Times count from the last reset, in seconds. */
 /** What the panel shows besides chords, at one moment already heard. */
@@ -23,18 +23,8 @@ export interface ChordEvent { id: number; startSec: number; label: ChordLabel | 
 
 const seconds = (frame: number): number => (frame * CQT_HOP) / CQT_SR;
 const addTo = (sum: Float32Array, from: ArrayLike<number>, at = 0): void => { for (let i = 0; i < sum.length; i++) sum[i] += from[at + i]; };
-const share = (sum: Float32Array, n: number): Float32Array => (n ? sum.map((v) => v / n) : sum);
 
-/** What has been heard under one chord so far. */
-class Evidence {
-  readonly model = new Float32Array(13);
-  readonly dsp = new Float32Array(12);
-  readonly chroma = new Float32Array(12);
-  frames = 0;
-  readings = 0;
-  copy(): Evidence { const e = new Evidence(); addTo(e.model, this.model); addTo(e.dsp, this.dsp); addTo(e.chroma, this.chroma); e.frames = this.frames; e.readings = this.readings; return e; }
-}
-interface Open { id: number; state: number; start: number; heard: Evidence; label: ChordLabel | null; revised: boolean }
+interface Open { id: number; state: number; start: number; label: ChordLabel | null }
 interface Sample { t: number; values: Float32Array }
 
 /** Sound in, timed chords out. Knows nothing about browsers. */
@@ -108,14 +98,16 @@ export class ChordEngine {
     if (run !== this.#run) return [];
 
     const path = this.#decode(heard, firstFrame), out: ChordEvent[] = [];
-    const from = Math.max(this.#committed, firstFrame);
-    for (let f = from; f < limit; f++) {
-      const state = path[f - firstFrame];
-      if (!this.#open || state !== this.#open.state) { this.#announce(out, heard, path, firstFrame, f); this.#open = { id: this.#nextId++, state, start: f, heard: new Evidence(), label: null, revised: false }; this.#announce(out, heard, path, firstFrame, f, true); }
-      this.#take(this.#open!.heard, heard, f - firstFrame);
+    for (let f = Math.max(this.#committed, firstFrame); f < limit; f++) {
+      const state = path[f - firstFrame], open = this.#open;
       this.#recent.push(state);
+      if (state === open?.state) continue;
+      // the first moment of a chord can still carry the last bass note or a 7th: same root, better name
+      const settles = open && state && open.label && STATES[splitState(state).chord]?.root === STATES[splitState(open.state).chord]?.root && seconds(f - open.start) < SETTLE_S;
+      const start = settles ? open.start : f, label = this.#name(state, start, f, path, firstFrame);
+      this.#open = { id: settles ? open.id : this.#nextId++, state, start, label };
+      out.push({ id: this.#open.id, startSec: seconds(start), label, revised: Boolean(settles) });
     }
-    this.#announce(out, heard, path, firstFrame, limit);
     for (const e of out) if (!e.revised) this.#rhythm.noteChordChange(e.startSec, 1);
     this.#followKey(limit);
     this.#committed = limit; this.#lastState = this.#open?.state ?? 0;
@@ -148,47 +140,30 @@ export class ChordEngine {
       while (l + 1 < this.#levels.length && Math.abs(this.#levels[l + 1].t - t) <= Math.abs(this.#levels[l].t - t)) l++;
       if (this.#levels[l] && this.#levels[l].db < SILENCE_DB) { scores.fill(-50, f * k, (f + 1) * k); scores[f * k] = 0; }
     }
+    const basses = new Float32Array(heard.frames * 12), times = Float64Array.from({ length: heard.frames }, (_, f) => seconds(firstFrame + f));
+    let r = 0;
+    for (let f = 0; f < heard.frames; f++) {
+      while (r + 1 < this.#bassHeard.length && Math.abs(this.#bassHeard[r + 1].t - times[f]) <= Math.abs(this.#bassHeard[r].t - times[f])) r++;
+      for (let b = 0; b < 12; b++) basses[f * 12 + b] = Math.log(heard.bass[f * 13 + 1 + b] + 1e-3) + DECODE.reader * (this.#bassHeard[r]?.values[b] ?? 0);
+    }
     const settled = firstFrame - (this.#committed - this.#recent.length);
-    return viterbi(scores, k, SWITCH_PENALTY, firstFrame < this.#committed ? this.#recent[settled] : this.#committed ? this.#lastState : undefined);
+    return decodeChords(scores, basses, changeCosts(times, this.#rhythm.beats), firstFrame < this.#committed ? this.#recent[settled] : this.#committed ? this.#lastState : undefined);
   }
 
-  /** Adds one settled frame, and the readings that belong to it, to a chord. */
-  #take(e: Evidence, heard: ModelFrames, row: number): void { addTo(e.model, heard.bass, row * 13); e.frames++; }
-
-  /** Names the open chord from everything heard so far, including the part that is not settled yet, and reports news. */
-  #announce(out: ChordEvent[], heard: ModelFrames, path: Int32Array, firstFrame: number, until: number, isNew = false): void {
-    const open = this.#open;
-    if (!open) return;
-    let end = until;
-    while (end - firstFrame < path.length && path[end - firstFrame] === open.state) end++;
-    const all = open.heard.copy(), start = seconds(open.start), stop = seconds(end);
-    for (let f = until; f < end; f++) this.#take(all, heard, f - firstFrame);
-    for (const r of this.#bassHeard) if (r.t >= start && r.t < stop) { addTo(all.dsp, r.values); all.readings++; }
-    for (const r of this.#chromaHeard) if (r.t >= start && r.t < stop) addTo(all.chroma, r.values);
-    const label = this.#name(open.state, all, stop - start);
-    if (isNew) { open.label = label; out.push({ id: open.id, startSec: start, label, revised: false }); return; }
-    if (open.revised || !label || !open.label || stop - start < REVISE_AFTER_S || label.bass === label.root || label.bass === open.label.bass) return;
-    open.label = label; open.revised = true;
-    out.push({ id: open.id, startSec: start, label, revised: true });
-  }
-
-  #name(state: number, e: Evidence, durSec: number): ChordLabel | null {
-    const s = STATES[state];
+  /** Names a chord that starts at `start` and is in `state` at frame `f`, from everything heard of it so far. */
+  #name(state: number, start: number, f: number, path: Int32Array, firstFrame: number): ChordLabel | null {
+    const { chord, bass } = splitState(state), s = STATES[chord], chroma = new Float32Array(12);
     if (!s) return null;
-    const quality = refineFlatFive(s.quality, s.root, e.chroma);
-    const bass = decideBass(s.root, quality, share(e.model, e.frames), share(e.dsp, e.readings), durSec);
-    return renameByBass({ root: s.root, quality, bass });
+    let end = f;
+    while (end - firstFrame < path.length && path[end - firstFrame] === state) end++;
+    for (const r of this.#chromaHeard) if (r.t >= seconds(start) && r.t < seconds(end)) addTo(chroma, r.values);
+    return renameByBass({ root: s.root, quality: refineFlatFive(s.quality, s.root, chroma), bass });
   }
 
   /** Keeps only what the next window can still need. */
   #forget(): void {
     if (this.#recent.length > WINDOW_FRAMES + 8) this.#recent = this.#recent.slice(-WINDOW_FRAMES - 8);
-    const open = this.#open, old = seconds(this.#committed) - WINDOW_S - 1;
-    if (open && seconds(open.start) < old) {
-      // fold readings about to be dropped into the open chord
-      for (const r of this.#bassHeard) if (r.t < old && r.t >= seconds(open.start)) { addTo(open.heard.dsp, r.values); open.heard.readings++; }
-      for (const r of this.#chromaHeard) if (r.t < old && r.t >= seconds(open.start)) addTo(open.heard.chroma, r.values);
-    }
+    const old = seconds(this.#committed) - WINDOW_S - 1;
     const keep = (r: { t: number }): boolean => r.t >= old;
     this.#levels = this.#levels.filter(keep); this.#bassHeard = this.#bassHeard.filter(keep); this.#chromaHeard = this.#chromaHeard.filter(keep);
   }
