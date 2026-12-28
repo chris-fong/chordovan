@@ -13,15 +13,15 @@ Why: Chord AI puts advanced chords behind a paywall and shows `G` when `G/B` is 
 ## 2. Goals
 
 - Correct slash chords: `G/B`, not `G`. **[Chris]**
-- Chords appear on time on the first listen, using a 4 s buffered playback on every site. **[Chris]**
+- Chords appear on time on the first listen: the whole song is read first, in seconds. **[Chris, 2026-12-28]** Where that is impossible, playback is buffered by 4 s.
 - Charts are saved per song, so a replay shows a synced timeline with upcoming chords. **[Chris]**
 - Works on browser music streaming sites such as YouTube and Spotify. **[Chris]**
 - Standard chord set by default; a switch adds jazz chords, labelled as possibly less accurate. **[Chris]**
 - Free, public, all analysis on the user's computer. **[Chris]**
 - Tempo and time signature, robust to both changing mid-song. **[Chris]**
 - Key signature, following key changes. **[Chris]**
-- Chord timing is never rounded to the beat, so syncopated chords stay where they are played. **[Chris]**
-- Tempo, time signature and key are judged by the whole song, not by the moment. **[Chris, 2026-12-28]** Live, that is everything heard so far plus the 4 s ahead. Nothing is read before playback; what a listen learns is saved, so a replay has the whole song from its first sound. **[Chris]**
+- Chords land on beats, eighths or sixteenths, nothing finer. **[Chris, 2026-12-28, in place of no rounding]** Syncopated chords keep their eighth or sixteenth.
+- Tempo, time signature and key are judged by the whole song, not by the moment. **[Chris, 2026-12-28]** Where a song can only be followed live, that is everything heard so far plus the 4 s ahead.
 - Works on all or most mainstream streaming sites, including Google Drive. **[Chris, 2026-12-28]**
 - Two chord views with a toggle: Now and Chart. **[Chris]**
 - Live transpose from -12 to +12 semitones, for both the sound and the chords. **[Chris, 2026-12-28]**
@@ -77,7 +77,10 @@ States:
 
 | State | Panel shows |
 |---|---|
-| Start, or after a skip | "Listening ahead..." for about 4 s, no sound |
+| A new song | "Analyzing..." with a line that fills as it goes; the player rests |
+| An advert | "Waiting for the advert to end" |
+| YouTube page opened before the extension was installed | Asks to refresh the page once |
+| Following live: start, or after a skip | "Listening ahead..." for about 4 s, no sound |
 | Playing | The chosen view, key, tempo and time signature |
 | No harmony (drums, speech, silence) | `N.C.` |
 | Tempo, time signature or key not certain | That item is left blank, not guessed. With no beat, the Now view hides the bar and the Chart view asks for a steady beat |
@@ -86,11 +89,11 @@ States:
 | Chords cannot be read (a network fails) | "Couldn't read the chords. The sound carries on." |
 | Computer too slow | "Falling behind", chords may be late; sound never stutters |
 
-**The delay is 4 s. [Chris, 2026-12-28, was 2 s]** Analysis uses about 1.8 s of it. The other 2.2 s lets the Now view usually show the next chord on a first listen. The next but one appears only when chords change quickly, or on a replay.
+**The whole song is read before it plays. [Chris, 2026-12-28, in place of a 4 s delay]** Turning chords on rests the player, reads the song from end to end, and then goes on from where it was. After that nothing is delayed: the tab plays its own sound, and the panel follows the player's clock, skips included. Measured: 4 to 6 s to load a song of 4 to 6 minutes from YouTube, about 7 s to read it. A song read before is there at once. When the next video starts, it is read the same way.
 
-Known effects of the delay: a video's picture runs 4 s ahead of its sound, and the site's volume control responds 4 s late. Turning the extension off restores normal playback at once. There is no separate switch for the delay.
+Where a page does not hand over its sound (Spotify and others with copy protection, live streams, anything over 20 minutes), the extension follows live, 4 s behind, as before. There the picture runs 4 s ahead of the sound, and tempo and time signature are less certain.
 
-The delay also applies on replays. **[Call]** One consistent behaviour, following "every site".
+Adverts play as always and are never skipped or read. If one comes first, the panel waits for it to end.
 
 ### Look and motion
 
@@ -167,7 +170,14 @@ Measured on "Kau 1, 2, 3..." against Chris's score, bars 39-148, not used for tu
 - **Firefox:** no tab capture exists. The extension taps the page's own player. YouTube and YouTube Music only; Spotify is expected to be silent and shows the "cannot be captured" message.
 - One tab at a time.
 
-### Buffer
+### Reading a song whole
+
+- **YouTube, YouTube Music:** a small script in the page keeps a copy, in memory, of the sound the player loads, and lets the player load the rest by skipping to each missing part. No extra requests, nothing saved, no copy protection touched. It has to be there from the page's start, hence the permission for these two sites. The pieces are put in order by their own time stamps. **[Call]**
+- **Pages with a plain sound file:** the file is loaded once more and decoded.
+- Beats and tuning are found first over the whole song, then the chords in 10 s windows, then bars, key and time signature with all chords known.
+- Transposing captures the tab and plays it through the pitch shift, about 0.15 s late; the panel allows for that. At 0 the tab plays by itself.
+
+### Buffer (live only)
 
 - A ring buffer, not a fixed delay, because pausing must freeze it. Otherwise 4 s of music would play after pause and be lost on resume.
 - Pause: fade out quickly, freeze. Resume: continue from the same sample. Skip or seek: empty and refill.
@@ -213,11 +223,11 @@ Built from our own DSP. **[Call]**
 
 1. Note onsets come from the frame-to-frame rise in the spectrum.
 2. **Poll [Chris]:** every 8 s stretch of the song votes for the tempos at which it repeats itself.
-3. **Lock [Chris]:** the best path of beats through the whole song, where tempos with votes are cheap, drifting a little is cheap, and changing tempo needs a stretch that keeps fitting another one better. Quiet stretches are counted through. Beat times then follow the players, so a live band's small swings do not break the lock. The song is then cut into as few stretches of one tempo as still fit. Each stretch is run again at exact tempos, a quarter of a beat a minute apart, on a stiff grid; the best fit is the tempo. **[Chris]** It shows as a whole number, only once it clearly beats every other tempo: about 11 s into a first listen on average, at once on a replay. Until then the place is empty rather than a guess.
-4. Time signatures: 3/4, 4/4, 5/4, 7/4, 6/8, 7/8, 9/8 and 12/8. In 6/8, 9/8 and 12/8 the tempo counts dotted quarters. Chord changes, bass notes and low drums mark the first beat. So does how strongly the music repeats at each bar length, which found the 7-beat interlude in Test 3 even though its chord never changes. The song is polled for its usual signature first and then read again with that as home: hard to leave, easy to return to. A new signature needs two bars and 1.5 s of steady agreement before it is shown (an odd one at the very start, four bars), and the affected bars are then corrected. In a four-bar 7/4 section, 7/4 therefore appears about halfway through on a first listen, and from its first bar on a replay.
-5. Between beats, time is found by **linear interpolation** (ASAS Lec 3), so a chord can sit at any fraction of a beat.
+3. **Lock [Chris]:** the best path of beats through the whole song, where tempos with votes are cheap, drifting a little is cheap, and changing tempo needs a stretch that keeps fitting another one better. Quiet stretches are counted through. Beat times then follow the players, so a live band's small swings do not break the lock, but jumping to another place in the beat costs a lot: a verse played off the beat must not drag the count with it. The song is then cut into as few stretches of one tempo as still fit. Each stretch is run again at exact tempos, a quarter of a beat a minute apart, on a stiff grid; the best fit is the tempo. **[Chris]** It shows as a whole number, only once it clearly beats every other tempo: about 11 s into a first listen on average, at once on a replay. Until then the place is empty rather than a guess.
+4. Time signatures: 3/4, 4/4, 5/4, 7/4, 6/8, 7/8, 9/8 and 12/8. In 6/8, 9/8 and 12/8 the tempo counts dotted quarters. Chord changes, bass notes and low drums mark the first beat. So does how strongly the music repeats at each bar length, which found the 7-beat interlude in Test 3 even though its chord never changes. The song is polled for its usual signature first and then read again with that as home: hard to leave, easy to return to. Beat 1 is locked the same way: chords that come early for eight bars do not move it. Each bar is compared with those before and after it. Measured on the whole song: beat 1 right on 100% of "Kau 1, 2, 3..." (61% before), and the four bars of 7/4 in "Nyanyian Kemenangan" found at 231.5-242.5 s (true 231.3-242.3), with no other change. Following live, beat 1 is right about 90% of the time and brief wrong signatures still happen.
+5. Between beats, time is found by **linear interpolation** (ASAS Lec 3), and every chord goes to a beat, an eighth or a sixteenth. Chord changes are read to within about 45 ms, half a sixteenth at 160, so the nearest place is not good enough: distance is weighed against how rare changes are there. Of two chords on one place, the longer stays. Measured on Kau: 177 of 189 changes on a beat, where the score has them all; 127 before.
 
-Known limits: half and double tempo can be confused, which Chris accepts (80 as 160); free-time passages show no tempo; a signature change is always recognised a bar or two late.
+Known limits: half and double tempo can be confused, which Chris accepts (80 as 160); free-time passages show no tempo; following live, a signature change is recognised a few bars late.
 
 Fallback if targets are missed: BeatNet, a small network built for live beat and metre tracking. Its weights' licence is not confirmed.
 
@@ -240,7 +250,7 @@ Fallback if targets are missed: BeatNet, a small network built for live beat and
 
 ### Saved charts
 
-- **Save for replays [Chris, 2026-12-28]:** plays at once and saves what was learned. No silent wait.
+- Every song read whole is saved under the site's own name for it, so it opens at once the next time. What a live listen learns is saved too, and recognised by its sound.
 - Songs are recognised by their sound, not by a site's song ID: 32 bits for every 46 ms, compared over about 3 s. That is less than the 4 s delay, so a replay is recognised before its first sound is heard. It works on any site, from any place in the song, and after a skip. **[Call]**
 - Stored in the browser: fingerprint, the page's title for the song, chords, beats, tempo, time signatures, keys, map version. No audio.
 - Parts not yet heard are read live and added on that listen. Where two listens overlap, the clearly longer one stays.
@@ -252,7 +262,7 @@ Fallback if targets are missed: BeatNet, a small network built for live beat and
 ## 7. Privacy and permissions
 
 - No network requests carry audio, song titles or usage data. No analytics.
-- Permissions: tab capture, hidden page, storage, current tab, script access to show the panel on the clicked tab, and page access limited to the three supported sites.
+- Permissions: tab capture, hidden page, storage, current tab, script access to show the panel on the clicked tab, and and a script on YouTube and YouTube Music pages, which Chrome announces as "read and change your data" on those sites. Elsewhere nothing runs until the toolbar button is clicked.
 
 ## 8. Technology
 

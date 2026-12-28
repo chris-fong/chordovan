@@ -13,12 +13,15 @@ Then open `chrome://extensions`, turn on Developer mode, choose "Load unpacked" 
 
 ## Use
 
-Play music, then click the toolbar button. After 4 seconds the sound returns, 4 seconds late, and the chords land with it. Click again to stop.
+Play a song, then click the toolbar button. The player rests for about ten seconds while the whole song is read, then carries on with its chords. Where a site keeps its sound to itself (Spotify), chords are followed live and the sound plays 4 seconds late. Click again to stop.
+
+YouTube pages that were open before the extension was installed or updated need one refresh.
 
 ## Tests
 
     npm test                                  # analysis and logic
     node tests/browser/capture.mjs            # real Chrome, separate temporary profile, silent
+    node tests/browser/whole.mjs <song>       # reading a song before it plays
     node tests/browser/transpose.mjs
     node tests/browser/panel.mjs
 
