@@ -57,13 +57,16 @@ Clicking the toolbar button starts it on the current tab. A small draggable pane
     | o----:----|----:----o----:----|----:----         |
     +--------------------------------------------------+
 
-**Chart view:** bars in the style of hymnals and guitar tabs. A dot is a held beat. A line above groups chords inside one beat: one line for eighths, two for sixteenths.
+**Chart view:** number notation (not angka) as in Chris's hymn example, with chords in place of melody numbers. A dot is a held beat. A line above groups chords inside one beat: one line for eighths, two for sixteenths.
 
     | G  .  .  .  | G/B .  C  .  |
     | Am7 .  .  . | Dsus4 . D7 . |
                     ____
     | C  .  .  Am G | F  .  .  . |
 
+- In 6/8, 9/8 and 12/8, every three eighths sit under one line: `| D . .  . . .  A/C# . . |` with a line over each group.
+- A song that starts before the first full bar gets a short pickup bar.
+- `N.C.` marks a stretch without a chord. The hymn's `0` is not used, because it could be read as a chord name.
 - Written positions go to the nearest eighth or sixteenth so the chart can be read. The highlight still moves at the exact time.
 - On a first listen the chart writes itself as the song plays. It needs no preview.
 - The chosen view is remembered.
@@ -204,7 +207,7 @@ Built from our own DSP. **[Call]**
 1. Note onsets come from the frame-to-frame rise in the spectrum.
 2. A second Fourier transform over about 6 s of onsets gives the local pulse. Its **instantaneous frequency**, from the phase change between frames (ASAS Lec 3, `f = change in phase / 2 pi T`), is the tempo at that moment. This follows speeding up and slowing down instead of assuming one tempo. The published method is Predominant Local Pulse (Grosche and Mueller), which has also been run in real time.
 3. A tracker follows position in the bar and tempo together. It may drift, or jump when the evidence is strong.
-4. Time signatures: 3/4, 4/4, 5/4, 6/8 and 7/8. Chord changes, bass notes and low drums mark the first beat. A new signature needs two consistent bars before it is shown, and the affected bars are then corrected.
+4. Time signatures: 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 and 12/8. In 6/8, 9/8 and 12/8 the tempo counts dotted quarters. Chord changes, bass notes and low drums mark the first beat. A new signature needs two consistent bars before it is shown, and the affected bars are then corrected.
 5. Between beats, time is found by **linear interpolation** (ASAS Lec 3), so a chord can sit at any fraction of a beat.
 
 Known limits: half and double tempo can be confused; free-time passages show no tempo; a signature change is always recognised a bar or two late.

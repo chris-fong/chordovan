@@ -111,6 +111,7 @@
 .bar::before { content: ""; position: absolute; inset: 14px 0 auto; height: 1px; background: var(--rosewood); }
 .tick { position: absolute; top: 9px; width: 1px; height: 11px; background: var(--rose); opacity: .7; }
 .tick:first-of-type { top: 5px; height: 15px; opacity: 1; }
+.tick.minor { top: 12px; height: 5px; opacity: .5; }
 .mark { position: absolute; top: 11px; width: 7px; height: 7px; margin-left: -3px; border-radius: 50%; background: var(--ivory); }
 .head { position: absolute; top: 2px; left: 0; width: 100%; height: 20px; pointer-events: none; }
 .head::before { content: ""; position: absolute; left: -1px; top: 0; width: 2px; height: 100%; border-radius: 1px; background: var(--brass); }
@@ -164,6 +165,8 @@ body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, sans-serif;
     'Syncopated': { key: 'A\u266D major, 4\u266D', bpm: 104, beats: 4, unit: 4, loop: 8,
       chords: [[0,'Ab','maj7',''],[1.5,'G','m7',''],[2.5,'C','7','E'],[3.5,'F','m7',''],[4.75,'Eb','','G'],[5.5,'Db','maj7',''],[6.5,'Eb','sus4','']] },
     '6/8': { key: 'D minor, 1\u266D', bpm: 63, beats: 6, unit: 8, loop: 12, chords: [[0,'D','m',''],[3,'A','7','C#'],[6,'Bb','',''],[9,'C','','E']] },
+    '9/8': { key: 'D major, 2\u266F', bpm: 66, beats: 9, unit: 8, loop: 18,
+      chords: [[0,'D','',''],[6,'A','','C#'],[9,'B','m',''],[12,'G','',''],[14,'E','m7',''],[15,'A','sus4',''],[17,'A','7','']] },
     'Worst case': { key: 'F\u266F minor, 3\u266F', bpm: 184, beats: 7, unit: 8, loop: 28,
       chords: [[0,'F#','m7b5','C#'],[7,'Bb','maj7','Ab'],[14,'G#','m7b5','D#'],[21,'Eb','add9','Bb']] },
   };
@@ -185,7 +188,7 @@ body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, sans-serif;
   }
 
   // Chart view. Written position goes to the nearest eighth or sixteenth so it can be read; the highlight still moves at the exact time.
-  const chart = $('.chart');
+  const chart = $('.chart'), compound = (s) => s.unit === 8 && s.beats % 3 === 0 && s.beats > 3;
   function write(c, on) {
     const [, r, q, b] = c, e = el('span', on ? 'on' : ''), minor = /^m(?!aj)/.test(q), rest = minor ? q.slice(1) : q;
     put(e, glyph(r) + (minor ? 'm' : ''));
@@ -197,7 +200,15 @@ body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, sans-serif;
     const line = Math.max(0, Math.floor(currentBar / 2) - 1), out = [];
     for (let m = line * 2; m < line * 2 + 6; m++) {
       const box = el('div', 'measure'), l = Math.floor(m * song.beats / song.loop), from = m * song.beats - l * song.loop;
-      for (let k = 0; k < song.beats; k++) {
+      // 6/8, 9/8 and 12/8: three eighths under one line, as in number notation
+      for (let k = 0; compound(song) && k < song.beats; k += 3) {
+        const cell = el('div', 'beat split'), slots3 = [null, null, null];
+        song.chords.forEach((c, i) => { if (c[0] >= from + k && c[0] < from + k + 3 && (known > 0 || l < lap || (l === lap && i <= currentIndex))) slots3[Math.min(2, Math.round(c[0] - from - k))] = [c, i]; });
+        if (known > 0 || m <= currentBar) slots3.forEach((h) => cell.append(h ? write(h[0], l === lap && h[1] === currentIndex) : el('i', '', '\u00B7')));
+        else cell.classList.remove('split');
+        box.append(cell);
+      }
+      for (let k = 0; !compound(song) && k < song.beats; k++) {
         const here = song.chords.map((c, i) => [c, i]).filter(([c, i]) => c[0] >= from + k && c[0] < from + k + 1 && (known > 0 || l < lap || (l === lap && i <= currentIndex)));
         const cell = el('div', 'beat'), frac = here.map(([c]) => c[0] - from - k), draw1 = ([c, i]) => write(c, l === lap && i === currentIndex);
         if (!here.length) { if (known > 0 || m <= currentBar) cell.append(el('i', '', '\u00B7')); }
@@ -225,7 +236,7 @@ body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, sans-serif;
   let song = SONGS.Demo, pos = 0, last = 0, shown = '', barNo = -1, frame = 0, known = 2, head;
   function tick(t) {
     frame = requestAnimationFrame(tick);
-    pos += last ? (t - last) / 1000 * song.bpm * (song.unit === 8 ? 3 : 1) / 60 : 0; last = t;
+    pos += last ? (t - last) / 1000 * song.bpm * (compound(song) ? 3 : 1) / 60 : 0; last = t;
     const n = song.chords.length, b = pos % song.loop, lap = Math.floor(pos / song.loop);
     const i = song.chords.findLastIndex((c) => c[0] <= b), at = (k) => song.chords[(k + n) % n];
     if (shown !== lap + ':' + i) {
@@ -238,7 +249,7 @@ body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, sans-serif;
     if (nb !== barNo) {
       barNo = nb; head = el('div', 'head');
       const at2 = (x) => (x / song.beats * 100) + '%';
-      const ticks = Array.from({ length: song.beats }, (_, k) => { const e = el('div', 'tick'); e.style.left = at2(k); return e; });
+      const ticks = Array.from({ length: song.beats }, (_, k) => { const e = el('div', 'tick'); e.style.left = at2(k); if (compound(song) && k % 3) e.classList.add('minor'); return e; });
       const marks = song.chords.filter((c) => c[0] >= start && c[0] < start + song.beats).map((c) => { const e = el('div', 'mark'); e.style.left = at2(c[0] - start); return e; });
       bar.replaceChildren(...ticks, ...marks, head);
     }
@@ -251,7 +262,7 @@ body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, sans-serif;
   function play(s, ahead) {
     song = s; known = ahead; pos = 0; shown = ''; barNo = -1; panel.dataset.state = 'playing';
     $('.key').textContent = s.key; $('.bpm').textContent = '\u2669 ' + s.bpm; $('.sig').textContent = s.beats + '/' + s.unit;
-    $('.bpm').textContent = (s.unit === 8 && s.beats === 6 ? '\u2669. ' : '\u2669 ') + s.bpm;
+    $('.bpm').textContent = (compound(s) ? '\u2669. ' : '\u2669 ') + s.bpm;
     stop(); frame = requestAnimationFrame(tick);
   }
   function setState(name) {
@@ -264,7 +275,7 @@ body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, sans-serif;
     if (name === 'Blocked') { panel.dataset.state = 'message'; for (const e of document.querySelectorAll('.info span')) e.textContent = ''; draw(now); now.textContent = "Can't capture audio from Spotify. Normal playback restored."; }
     for (const b of document.querySelectorAll('.controls button')) b.setAttribute('aria-pressed', b.textContent === name);
   }
-  for (const n of ['Demo', 'Syncopated', '6/8', 'First listen', 'Worst case', 'Rendering', 'Paused', 'No chord', 'Slow', 'Blocked']) {
+  for (const n of ['Demo', 'Syncopated', '6/8', '9/8', 'First listen', 'Worst case', 'Rendering', 'Paused', 'No chord', 'Slow', 'Blocked']) {
     const b = el('button', '', n); b.addEventListener('click', () => setState(n)); $('.controls').append(b);
   }
 

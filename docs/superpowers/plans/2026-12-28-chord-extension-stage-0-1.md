@@ -500,7 +500,7 @@ export class ChordEngine {
 - Produces:
 
 ```ts
-export interface Meter { beats: number; unit: 4 | 8 }                     // 3/4, 4/4, 5/4, 6/8, 7/8
+export interface Meter { beats: number; unit: 4 | 8 }                     // 3/4, 4/4, 5/4, 6/8, 7/8, 9/8, 12/8
 export interface BarPosition { bar: number; beat: number }                // beat is fractional, 0 = first beat
 export class OnsetCurve { constructor(sr: number); push(x: Float32Array): Float32Array }   // 100 values a second
 export class RhythmTracker {
@@ -519,7 +519,8 @@ export class RhythmTracker {
   - 100 to 130 BPM over 30 s: 95% of beats within 70 ms.
   - Tempo swinging by 8% every 10 s: 90% of beats within 70 ms.
   - Jump from 90 to 140 BPM: right again within 6 s, and `positionAt` is null while lost.
-  - 4/4, 3/4, 6/8, 5/4 and 7/8 with a marked first beat: right within 4 bars.
+  - 4/4, 3/4, 6/8, 5/4, 7/8, 9/8 and 12/8 with a marked first beat: right within 4 bars. 9/8 is not read as 3/4 when the eighths are played.
+  - A song starting with a one-beat pickup: `bar` is 0 for the pickup and 1 from the first full bar.
   - 4/4 changing to 3/4: right within 3 bars of the change, and no flicker between the two.
   - One odd bar inside 4/4 does not change the signature.
   - Four chords in two beats, at 0, 0.5, 1 and 1.5: `positionAt` is within 0.06 of each. Chords at 0.25 and 1.75 are not pulled to a beat.
@@ -586,7 +587,7 @@ export class Panel {
   - A revision arriving after its chord was shown is due immediately.
   - Panel text: rendering is `Rendering...`; no harmony is `N.C.`; blocked is `Can't capture audio from <site>. Normal playback restored.`; slow is `Falling behind`.
   - Now view: previous, current, next and next but one fill the four slots; unknown ones are blank, never guessed.
-  - Chart layout is a pure function from chords, beats and signature to cells: `C . . C/E`; chords at 0 and 0.5 in one beat share one line; chords at 0.25 or 0.75 get two lines; swung offbeats (0.6-0.7) are written as eighths; a chord held over a bar line shows dots in the next bar; a signature change starts a new bar with the right number of beats.
+  - Chart layout is a pure function from chords, beats and signature to cells: `C . . C/E`; chords at 0 and 0.5 in one beat share one line; chords at 0.25 or 0.75 get two lines; swung offbeats (0.6-0.7) are written as eighths; a chord held over a bar line shows dots in the next bar; 6/8, 9/8 and 12/8 group three eighths under one line; a pickup bar is only as long as its beats; a signature change starts a new bar with the right number of beats.
   - The highlight changes at the chord's exact time, not its written position.
   - Switching views keeps the current chord and place, and is remembered.
   - Jazz qualities are shown in standard form: G13 appears as `G7`.
