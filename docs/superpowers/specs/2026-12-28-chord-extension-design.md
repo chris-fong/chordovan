@@ -22,12 +22,13 @@ Why: Chord AI puts advanced chords behind a paywall and shows `G` when `G/B` is 
 - Key signature, following key changes. **[Chris]**
 - Chord timing is never rounded to the beat, so syncopated chords stay where they are played. **[Chris]**
 - Two chord views with a toggle: Now and Chart. **[Chris]**
+- Live transpose from -12 to +12 semitones, for both the sound and the chords. **[Chris, 2026-12-28]**
 
 ### Non-goals
 
 - Full-song scan before playback. **[Chris]**
 - Microphone or instrument input, accounts, servers, shared chart library.
-- Transposing, capo, chord diagrams, export, editing chords. **[Call]** Not in version 1.
+- Capo, chord diagrams, export, editing chords. **[Call]** Not in version 1.
 - Downloading or storing audio.
 
 ### Anti-goals
@@ -222,6 +223,16 @@ Fallback if targets are missed: BeatNet, a small network built for live beat and
 - Shown as `G major, 1#`. Relative keys (G major and E minor) share a signature and are easily confused, so when only the signature is certain, only `1#` is shown.
 - It also decides sharp or flat spelling. Chords already shown are not respelled; the saved chart is.
 
+### Live transpose
+
+- A stepper on the panel, -12 to +12 semitones, one at a time, with a tap on the number to return to 0.
+- The pitch shift comes after the 4 s buffer, so a change is heard at once. Speed does not change.
+- Chords are read from the original sound and renamed, so transposing never affects accuracy. Root, slash bass and key all move, and are respelled for the new key.
+- At 0 the sound passes through untouched.
+- Saved charts keep the original key. The setting returns to 0 for a new song. **[Call]**
+- Pitch shifting: Signalsmith Stretch, MIT, made for full mixes. **[Call]** Fallback: our own phase vocoder (ASAS Lec 2-3).
+- Expect some loss of quality beyond about 5 semitones, mostly on drums and vocals.
+
 ### Saved charts
 
 - Stored in the browser: song ID, title, chord names with start and end times, beats, time signatures, keys, engine version. No audio.
@@ -238,7 +249,7 @@ Fallback if targets are missed: BeatNet, a small network built for live beat and
 
 ## 8. Technology
 
-- TypeScript, Manifest V3, onnxruntime-web (WebGPU, falling back to WASM). **[Call]**
+- TypeScript, Manifest V3, onnxruntime-web (WASM, one worker per network, because threads would need an isolation setting that blocks tab capture). **[Call]**
 - Analysis runs in a worker, so it cannot interrupt sound.
 - Analysis code has no browser dependency, so it can be tested on audio files.
 - Chrome first, Firefox second. **[Call]**

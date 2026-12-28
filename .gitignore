@@ -6,3 +6,4 @@ audio
 .superpowers
 __pycache__
 .DS_Store
+tests/browser/page/*.wav

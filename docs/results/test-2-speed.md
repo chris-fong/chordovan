@@ -21,6 +21,15 @@ One of the five networks, cut out of the same file, p95 in ms:
 
 With the CPU slowed 4x, WASM, 1 thread, 5 s window: five networks 1260 ms, one network 253 ms.
 
+## Correction, found while building Task 7
+
+Multi-threaded WASM needs cross-origin isolation, and Chrome refuses tab capture to an isolated extension. The "WASM, 4 threads" column cannot be used in the real extension. Instead the five networks run in five workers, one thread each, and are averaged. The output is identical to the published file.
+
+| 5 s window, no isolation | median | p95 |
+|---|---|---|
+| Five networks in five workers | 83 ms | 92 ms |
+| One network in one worker | 65 ms | 66 ms |
+
 ## What this means
 
 - Five networks work on this Mac but would probably fall behind on ordinary laptops.

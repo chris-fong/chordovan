@@ -397,6 +397,7 @@ export interface ModelFrames {          // probabilities, row-major per frame
 }
 export interface ChordModel { run(cqt: Float32Array, frames: number): Promise<ModelFrames> }
 export function loadLvcModel(url: string): Promise<ChordModel>;
+export class AveragedModel implements ChordModel { constructor(parts: ChordModel[]) }   // the full model: five networks at once, one per worker
 export class AdaptiveModel implements ChordModel {       // full first, small once it is too slow
   constructor(full: ChordModel, small: ChordModel, limitMs?: number);   // default 250
   readonly usingSmall: boolean;
@@ -407,7 +408,7 @@ export class AdaptiveModel implements ChordModel {       // full first, small on
 
 - [ ] **Step 1: Write failing tests:** every output matches Python onnxruntime within 1e-3 on one fixture; each head sums to 1 per frame within 1e-4; an input whose length is not `frames * 252` throws. `AdaptiveModel`: starts on the full model; moves to the small one when the median of the last 5 runs exceeds the limit; one slow run alone does not move it; never moves back until `reset()`.
 - [ ] **Step 2:** Run. Expected: FAIL.
-- [ ] **Step 3: Implement** using the names in `docs/results/model-io.md`. Apply softmax only if that file says outputs are raw scores. Use the backend that won Task 2, falling back to WASM.
+- [ ] **Step 3: Implement** using the names in `docs/results/model-io.md`. Apply softmax only if that file says outputs are raw scores. WASM with one thread; `tools/split_model.py` makes the five files.
 - [ ] **Step 4:** Run. Expected: PASS. Commit.
 
 ### Task 12: Chord decoding and slash decision
@@ -635,3 +636,27 @@ export class Panel {
 
 - [ ] **Step 7:** Play music for 30 minutes and count audio gaps. Target: 0.
 - [ ] **Step 8:** Write up the results, including misses and the most common mistakes. Commit. **Stop for Chris** before planning stages 2-5.
+
+### Task 18: Live transpose (do this after Task 16, before Task 17)
+
+**Files:** Create `src/analysis/transpose.ts`, `src/audio/pitchShift.ts`; modify `offscreen.ts`, `messages.ts`, the panel and `tools/build.mjs`. Test: `tests/analysis/transpose.test.ts`, `tests/audio/pitchShift.test.ts`
+
+**Interfaces — Produces:**
+
+```ts
+export function transposeChord(c: ChordLabel | null, semitones: number): ChordLabel | null;
+export function transposeKey(k: KeyReading, semitones: number): KeyReading;
+// FromPage gains: { type: 'transpose'; semitones: number }   whole numbers, -12..12
+```
+
+- [ ] **Step 1: Write failing tests:**
+  - G/B up 2 is A/C#; C6 down 1 is B6; N.C. stays N.C.; +12 and -12 give the same names as 0.
+  - G major (1#) up 3 is Bb major (2 flats), and its chords are then spelled with flats.
+  - A 440 Hz tone shifted by -12, -5, +3 and +12 comes out within 5 cents of the target, at the same length, within 1 dB.
+  - A three-note chord keeps all three notes at every shift from -12 to +12.
+  - At 0 the output equals the input exactly.
+  - Changing the setting while playing makes no gap and no step larger than the music's own.
+  - Values outside -12 to 12, or not whole, are clamped and rounded.
+- [ ] **Step 2:** Run. Expected: FAIL. Implement. Run. Expected: PASS.
+- [ ] **Step 3:** Chord timing allows for the shifter's own delay, so chords still change with the sound.
+- [ ] **Step 4:** Check by ear in Chrome with Chris at +2, -5 and +12. Commit.

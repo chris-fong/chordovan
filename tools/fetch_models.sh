@@ -19,6 +19,8 @@ fetch chords_lvc.onnx \
   https://huggingface.co/d0d0d9/prisjam-models/resolve/14b8f423144594e62d1a6c422321a8775f1b3db1/chords_lvc.onnx \
   71f178e0e51aca5dd0771a4f3be31db7ccea81b8916b572b5e906b7540184112
 
+if [ -x .venv/bin/python ]; then .venv/bin/python tools/split_model.py >/dev/null && echo "split into net0.onnx to net4.onnx"; fi
+
 if [ "${1:-}" = "--second" ]; then
   fetch chordnet.onnx \
     https://huggingface.co/musetric/chordmini-onnx/resolve/8ab85fc0f61439900cd07ac21257a43eac57075c/chordnet.onnx \
