@@ -1,6 +1,6 @@
 # Test 1: Spotify capture and delay
 
-Status: **not run yet**
+Status: **passed on Spotify and YouTube**, run by Chris on 2026-12-28
 
 ## Steps
 
@@ -25,20 +25,20 @@ If the badge shows `ERR`, hover over the button and copy the reason.
 
 ## Results
 
-Date: not run yet
-Chrome version: not run yet
+Date: 2026-12-28
+Chrome version: 159.0.8154.113 (read from the installed app, not from chrome://version)
 
 | | Spotify | YouTube (control) |
 |---|---|---|
-| Song / video | not run yet | not run yet |
-| Badge after 60 s (OK / LOW / ERR) | not run yet | not run yet |
-| Tooltip text | not run yet | not run yet |
-| Typical level on badge (dBFS) | not run yet | not run yet |
-| Heard 2 s late (yes / no) | not run yet | not run yet |
-| Undelayed copy underneath (yes / no) | not run yet | not run yet |
-| Second click restored playback at once (yes / no) | not run yet | not run yet |
-| Pass / fail | not run yet | not run yet |
+| Song / video | not given | not given |
+| Badge after 60 s (OK / LOW / ERR) | not given | not given |
+| Tooltip text | not given | not given |
+| Typical level on badge (dBFS) | not given | not given |
+| Heard 2 s late (yes / no) | not given | not given |
+| Undelayed copy underneath (yes / no) | not given | not given |
+| Second click restored playback at once (yes / no) | not given | not given |
+| Pass / fail | pass | pass |
 
-Notes: not run yet
+Notes: Chris reported "Both passed" against the criteria above. The individual readings were not given, so they are not recorded here.
 
 **If Spotify fails: stop and return to Chris.**
