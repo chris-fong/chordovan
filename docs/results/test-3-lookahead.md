@@ -1,6 +1,6 @@
 # Test 3: accuracy with a short look-ahead
 
-Status: **undecided**. One song so far, chosen by Chris: GMS Live - Nyanyian Kemenangan (5:20, live, full band), read whole. Run 2026-12-28.
+Status: **passes on this song, provisionally**. One song, chosen by Chris: GMS Live - Nyanyian Kemenangan (5:20, live, full band), read whole. Run 2026-12-28.
 
 ## Agreement with the whole-song reading, per frame
 
@@ -12,7 +12,12 @@ Status: **undecided**. One song so far, chosen by Chris: GMS Live - Nyanyian Kem
 | One | 5 s | 2.2 s | 88.3% | 94.4% |
 | One | whole song | - | 90.3% | 96.0% |
 
-The pass line is 97%, so this does not pass outright. The whole-song reading is a second opinion, not the truth, so a listener must judge (`test-3-blind-check.md`).
+The pass line is 97%, so this does not pass outright. The whole-song reading is a second opinion, not the truth, so Chris judged the seven longest differences blind (`test-3-blind-check.md`). On the four he knows, the live-style reading was right every time and the whole-song reading once. Where they differ, live-style reading is not the worse one.
+
+What this does not show: anything about the first minute, short differences under 0.8 s, or other songs. Task 17 measures accuracy properly.
+
+- At 2:50 the live-style reading also has the F#m that Chris says follows. The whole-song reading misses it.
+- The single network, live-style, was right at three of the four spots and wrong at 2:44 (C#m).
 
 - About a third of the differences sit within 0.3 s of a chord change. Another third have the right root but another type.
 - Worst stretch: 40-60 s, 32% different, just before the tempo jumps.

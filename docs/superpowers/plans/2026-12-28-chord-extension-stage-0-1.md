@@ -609,7 +609,7 @@ export class Panel {
 
 **Files:** Create `tools/{run_engine.ts,score.py,test_score.py,make_synthetic.py}`, `docs/results/stage-1-accuracy.md`
 
-**Interfaces:** Label files are CSV with the header `start_s,end_s,chord`, chords written as the panel shows them (`G/B`, `N.C.`).
+**Interfaces:** Label files are CSV with the header `start_s,end_s,chord`, chords written as the panel shows them (`G/B`, `N.C.`). Where more than one name is right, list them all with a bar between: `B|Bsus4`. Any of them scores as correct.
 
 - [ ] **Step 1:** Chris labels 15 excerpts of about 60 s from 15 different songs: 5 in `audio/tuning/`, 10 in `audio/heldout/`, several with real slash chords. For each he also notes tempo, time signature and key. Include at least one tempo change, one signature change and one key change.
 - [ ] **Step 2: Write failing tests for `score.py`** on a hand-made pair of label files where the right answers are: root and major/minor 75%; shown slashes right 50%; real slashes found 100%. A file with no slashes reports `n/a`, not 0 or 100.
