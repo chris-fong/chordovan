@@ -118,6 +118,8 @@ Working reference: `design/panel-mockup.html`. Main rules, chosen by Chris: `emi
 - The panel is 512 x 196 px in both views and never changes size. Long chords shrink to fit.
 - The view switch slides in 160 ms. The views themselves swap at once.
 - Solid, not see-through: a blur over moving video hurts legibility and uses the graphics power the chord model needs.
+- Nothing started from the keyboard is animated: Escape, pausing, full screen. The entrance plays once, when the panel opens.
+- Following views settle in about a quarter second; from further than one view away they jump close first and glide the rest.
 - Reduced motion removes scaling and springs but keeps fades and the progress line. High contrast is supported.
 
 

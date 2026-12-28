@@ -33,8 +33,8 @@ export class SettingsCard {
   /** A count-in needs a player that can be started on the beat. */
   set countable(on: boolean) { this.#count.classList.toggle('off', !on); this.#count.title = on ? '' : 'Only for songs that were analyzed before playing'; this.#less.disabled = !on || this.#settings.countIn <= 0; this.#more.disabled = !on || this.#settings.countIn >= MOST_BEATS; }
 
-  /** Opens towards the side with room. */
-  open(on: boolean, above: boolean): void { if (on) this.root.classList.toggle('above', above); this.root.classList.toggle('open', on); this.root.inert = !on; }
+  /** Opens towards the side with room. From the keyboard it is there, or gone, at once. */
+  open(on: boolean, above: boolean, atOnce: boolean): void { this.root.classList.toggle('at-once', atOnce); if (on) this.root.classList.toggle('above', above); this.root.classList.toggle('open', on); this.root.inert = !on; }
 
   #switch(key: 'metronome' | 'detailed' | 'numbers', name: string, hint = ''): HTMLButtonElement {
     const row = el('button', 'setting'), text = el('span', '', name); if (hint) text.append(el('small', '', hint));

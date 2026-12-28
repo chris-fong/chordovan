@@ -1,4 +1,4 @@
-const RESPONSE_S = 0.35, REST_PX = 0.4, STEPS = 4, LONGEST_S = 0.032;
+const RESPONSE_S = 0.25, REST_PX = 0.4, STEPS = 4, LONGEST_S = 0.032;
 
 /** Scrolls a box to a place with a spring that never overshoots, can be sent elsewhere on the way, and lets go at once when the user scrolls. */
 export class Glide {
@@ -22,6 +22,9 @@ export class Glide {
     if (now || this.#still.matches) { this.stop(); this.#box[this.#axis] = this.#to; return; }
     if (this.moving) return;                                          // on its way already: only the goal has moved
     this.#at = this.#box[this.#axis];
+    // from far away the way itself says nothing: start one view from the goal
+    const view = this.#axis === 'scrollLeft' ? this.#box.clientWidth : this.#box.clientHeight, off = this.#at - this.#to;
+    if (Math.abs(off) > view) this.#box[this.#axis] = this.#at = this.#to + Math.sign(off) * view;
     let last = performance.now();
     const step = (t: number): void => {
       const dt = Math.min(LONGEST_S, Math.max(0, t - last) / 1000) / STEPS, w = (2 * Math.PI) / RESPONSE_S; last = t;

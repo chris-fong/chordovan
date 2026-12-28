@@ -15,7 +15,7 @@ export type View = 'now' | 'chart';
 export interface PanelState { /** The moment being heard, in seconds, and every chord known. */ sec: number; chords: ChordView[]; moment: Moment; strip: BarStrip | null; /** Where the metronome's pendulum hangs, -1 to 1. */ swing?: number | null; measures: () => Measure<ChordView>[]; key: string; bpm: number | null; dotted: boolean; meter: string; /** Known from the whole song, so labels change at once, on the beat. */ certain?: boolean }
 export interface PanelHandlers { close(): void; transpose(semitones: number): void; settings(s: Settings, still: boolean): void; /** The user chose a chord or a beat. */ seek(sec: number): void; view(v: View): void; moved(p: Place): void }
 
-const CARD_PX = 250, SWING_DEG = 24, EXIT_MS = 150, LASTS_MS = 1000;
+const CARD_PX = 250, SWING_DEG = 24, ENTER_MS = 200, EXIT_MS = 150, LASTS_MS = 1000;
 const LABELS: Partial<Record<Status, string>> = { listening: 'Listening ahead...', reading: 'Analyzing...', advert: 'Waiting for the advert to end', idle: 'Waiting for a song', paused: 'Paused', counting: 'Counting in...', slow: 'Falling behind' };
 /** States without chords to show. */
 const EMPTY: readonly Status[] = ['listening', 'reading', 'advert', 'idle', 'blocked', 'failed', 'refresh', 'off'], MESSAGES: readonly Status[] = ['blocked', 'failed', 'refresh'];
@@ -61,7 +61,7 @@ export class Panel {
     this.#metronome.innerHTML = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6.5L3.75 15.75h10.5L12 6.5"/><path class="needle" d="M9 13V2"/></svg>';
     this.#metronome.append(this.#info.bpm); this.#metronome.addEventListener('click', () => { this.#card.settings = { ...this.#card.settings, metronome: !this.#card.settings.metronome }; this.#apply(this.#card.settings, true); });
     this.#gear.innerHTML = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="5" stroke-width="1.5"/><circle cx="9" cy="9" r="6.6" stroke-width="2.2" stroke-dasharray="2.3 2.884" stroke-dashoffset="1.15"/><circle cx="9" cy="9" r="1.9" stroke-width="1.5"/></svg>';
-    this.#gear.setAttribute('aria-label', 'Settings'); this.#gear.title = 'Settings'; this.#gear.addEventListener('click', () => this.#open(!this.#card.root.classList.contains('open')));
+    this.#gear.setAttribute('aria-label', 'Settings'); this.#gear.title = 'Settings'; this.#gear.addEventListener('click', (e) => this.#open(!this.#card.root.classList.contains('open'), e.detail === 0));
     info.append(this.#info.key, stepper, this.#metronome, this.#info.meter); tools.append(views, this.#gear, close); top.append(info, tools);
     this.#status.setAttribute('role', 'status'); this.#wait.append(this.#fill); foot.append(this.#now.bar, this.#wait, this.#status);
     // a click must not leave a button holding the keyboard: the space bar belongs to the player
@@ -79,6 +79,8 @@ export class Panel {
     for (const [name, value] of Object.entries(own)) this.#host.style.setProperty(name, value, 'important');
     doc.documentElement.append(this.#host);
     this.#rise();
+    // the entrance is for opening the panel, not for moving it into and out of full screen
+    setTimeout(() => this.#box.classList.add('settled'), ENTER_MS);
     doc.addEventListener('fullscreenchange', this.#rise);
     doc.addEventListener('pointerdown', this.#outside, true); doc.addEventListener('keydown', this.#escape, true);
     this.#drag = new Drag(this.#box, place, (p) => this.#on.moved(p), (e) => this.#choose(e));
@@ -155,10 +157,10 @@ export class Panel {
     this.#now.follow(); this.#chart.follow(); this.#on.seek(+sec);
   }
   readonly #outside = (e: Event): void => { if (!e.composedPath().includes(this.#host)) this.#open(false); };
-  readonly #escape = (e: KeyboardEvent): void => { if (e.key === 'Escape') this.#open(false); };
-  #open(on: boolean): void {
+  readonly #escape = (e: KeyboardEvent): void => { if (e.key === 'Escape') this.#open(false, true); };
+  #open(on: boolean, atOnce = false): void {
     const r = this.#box.getBoundingClientRect(), room = r.bottom + CARD_PX <= innerHeight;
-    this.#card.open(on, !room && r.top > innerHeight - r.bottom); this.#gear.setAttribute('aria-expanded', String(on));
+    this.#card.open(on, !room && r.top > innerHeight - r.bottom, atOnce); this.#gear.setAttribute('aria-expanded', String(on));
   }
   #apply(s: Settings, still: boolean): void { this.#mark(); if (!s.metronome) this.#hang(0); this.#on.settings(s, still); }
   /** Set on the needle itself, every frame, from the place in the song: no easing, or it would lag the beat. */

@@ -12,7 +12,7 @@
   opacity: 1; scale: 1; transform-origin: top right; transition: opacity 200ms var(--ease-out), scale 200ms var(--ease-out);
 }
 .panel.dragging { cursor: grabbing; }
-@starting-style { .panel { opacity: 0; scale: .96; } }
+@starting-style { .panel:not(.settled) { opacity: 0; scale: .96; } }
 .panel.closed { opacity: 0; scale: .96; pointer-events: none; transition-duration: 150ms; }
 
 .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
@@ -26,29 +26,31 @@ button:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory)
 .close, .gear { width: 32px; height: 32px; display: grid; place-items: center; }
 .gear { width: 28px; margin-right: -4px; }
 .gear[aria-expanded="true"] { color: var(--ivory); }
-.close:active, .step:active, .gear:active { scale: .94; }
+.close:active, .step:active, .gear:active, .amount:active { scale: .96; }
 .step:disabled { opacity: .35; cursor: default; scale: 1; }
 @media (hover: hover) and (pointer: fine) { .close:hover, .gear:hover, .step:hover:enabled { color: var(--ivory); } }
 
 .transpose { display: flex; align-items: center; height: 26px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--rosewood); }
 .step { width: 24px; height: 26px; font-size: 15px; line-height: 26px; }
-.amount { min-width: 26px; height: 26px; line-height: 26px; color: var(--rose); border-radius: 6px; }
+.amount { min-width: 26px; height: 26px; line-height: 26px; color: var(--rose); border-radius: 6px; transition: scale 120ms var(--ease-out); }
 .amount.on { color: var(--ivory); }
 
 .metronome { display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px 0 6px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--rosewood); color: var(--rose); transition: scale 120ms var(--ease-out), background-color 120ms ease, color 120ms ease; }
 .metronome:has(.bpm:empty) { display: none; }
 .metronome:active { scale: .97; }
 .metronome[aria-pressed="true"] { background: var(--rosewood); color: var(--ivory); }
-.needle { transform-origin: 9px 13px; }
-.metronome[aria-pressed="true"] .needle { stroke: var(--brass); }
+/* Driven by the song while it ticks; only when turned off does it swing back by itself */
+.needle { transform-origin: 9px 13px; transition: transform 160ms var(--ease-out); }
+.metronome[aria-pressed="true"] .needle { stroke: var(--brass); transition: none; }
 @media (hover: hover) and (pointer: fine) { .metronome:hover, .view button:hover { color: var(--ivory); } }
 
 /* The card grows out of the gear and goes back into it, a little faster */
 .settings { position: absolute; right: 0; top: calc(100% + 8px); box-sizing: border-box; width: 264px; padding: 6px 8px 6px 16px; background: var(--felt); color: var(--ivory); border-radius: 14px; cursor: default;
   box-shadow: inset 0 0 0 1px var(--rosewood), 0 1px 2px rgb(29 9 16 / .35), 0 14px 36px rgb(29 9 16 / .38);
-  visibility: hidden; opacity: 0; scale: .96; transform-origin: calc(100% - 52px) 0; transition: opacity 120ms var(--ease-out), scale 120ms var(--ease-out), visibility 0s 120ms; }
-.settings.above { top: auto; bottom: calc(100% + 8px); transform-origin: calc(100% - 52px) 100%; }
+  visibility: hidden; opacity: 0; scale: .96; transform-origin: calc(100% - 58px) 0; transition: opacity 120ms var(--ease-out), scale 120ms var(--ease-out), visibility 0s 120ms; }
+.settings.above { top: auto; bottom: calc(100% + 8px); transform-origin: calc(100% - 58px) 100%; }
 .settings.open { visibility: visible; opacity: 1; scale: 1; transition: opacity 180ms var(--ease-out), scale 180ms var(--ease-out); }
+.settings.at-once { transition: none; }
 .setting { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 36px; padding-right: 8px; text-align: left; }
 .setting small { display: block; color: var(--rose); font: 400 12px/14px system-ui, sans-serif; }
 .setting:has(small) { min-height: 44px; }
@@ -82,7 +84,7 @@ button:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory)
 .near::before { content: ""; position: absolute; inset: -14px -7px; }
 .message { font: 500 16px/22px system-ui, sans-serif; }
 .whole :is(.chord, .beat) { cursor: pointer; }
-.whole :is(.near, .written) { transition: scale 120ms var(--ease-out); }
+.whole :is(.chord, .written) { transition: scale 120ms var(--ease-out); }
 .whole :is(.chord, .written):active { scale: .97; }
 @media (hover: hover) and (pointer: fine) { .whole :is(.near, .written, .hold):hover { color: var(--ivory); opacity: 1; } }
 .sign { font-weight: 400; margin: 0 -.05em 0 -.03em; }
@@ -93,7 +95,6 @@ sup { font-size: .46em; line-height: 1; vertical-align: baseline; position: rela
 .bass { color: var(--brass); font-size: .74em; position: relative; top: .16em; }
 .near .slash { background: currentColor; }
 .near .bass { color: inherit; }
-.now { transition: opacity 150ms ease; }
 .panel[data-status="paused"] .now { opacity: .5; }
 
 /* Two bars a line, a dot for each held beat, a line on top for chords inside one beat */
@@ -117,7 +118,7 @@ sup { font-size: .46em; line-height: 1; vertical-align: baseline; position: rela
 .status { white-space: nowrap; margin-right: 8px; }
 .status:empty { display: none; }
 .wait { display: none; width: 100%; margin-right: 8px; height: 3px; border-radius: 2px; background: var(--rosewood); overflow: hidden; }
-.wait i { display: block; height: 100%; background: var(--brass); transform-origin: left; transform: scaleX(0); transition: transform 200ms var(--ease-out); }
+.wait i { display: block; height: 100%; background: var(--brass); transform-origin: left; transform: scaleX(0); transition: transform 200ms linear; }
 .panel:is([data-status="listening"], [data-status="reading"]) .wait { display: block; }
 .bar { position: relative; width: 100%; height: 22px; margin-right: 8px; }
 .bar::before { content: ""; position: absolute; inset: 14px 0 auto; height: 1px; background: var(--rosewood); }
@@ -140,10 +141,10 @@ sup { font-size: .46em; line-height: 1; vertical-align: baseline; position: rela
 
 @media (prefers-reduced-motion: reduce) {
   .panel, .panel.closed { scale: 1; transition-property: opacity; }
-  @starting-style { .panel { scale: 1; } }
-  .close:active, .step:active, .gear:active, .metronome:active, .view button:active, .setting:active .switch, .whole :is(.chord, .written):active { scale: 1; }
+  @starting-style { .panel:not(.settled) { scale: 1; } }
+  .close:active, .step:active, .gear:active, .amount:active, .metronome:active, .view button:active, .setting:active .switch, .whole :is(.chord, .written):active { scale: 1; }
   .settings, .settings.open { scale: 1; }
   .switch::after { transition: background-color 160ms ease; }
-  .view::before { transition: none; }
+  .view::before, .needle { transition: none; }
 }
 @media (prefers-contrast: more) { .panel { --felt: #22080f; --rose: #f5ecdc; box-shadow: inset 0 0 0 2px var(--ivory); } }

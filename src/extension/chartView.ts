@@ -28,7 +28,7 @@ export class ChartView {
     if (lit !== this.#lit) { this.#lit?.classList.remove('on'); lit?.classList.add('on'); this.#lit = lit; }
     const line = Math.max(0, this.#lines.findLastIndex((l) => l.start <= sec + 0.05));
     const follows = this.#following.follows(performance.now(), paused);
-    this.root.classList.toggle('away', !follows || this.#glide.moving);
+    this.root.classList.toggle('away', !follows);
     if (!follows) { this.#line = -2; return; }
     if (line !== this.#line || fresh) { this.#line = line; this.#glide.to((this.#lines[Math.max(0, line - 1)]?.e.offsetTop ?? 0), fresh); }
   }

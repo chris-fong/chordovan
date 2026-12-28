@@ -13,4 +13,4 @@ button:active { scale: .97; }
 button:focus-visible { outline: 2px solid var(--ivory); outline-offset: 2px; }
 button.sure { background: var(--rosewood); }
 @media (hover: hover) and (pointer: fine) { button:hover { background: var(--rosewood); } }
-@media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { scale: 1; } }
+@media (prefers-reduced-motion: reduce) { button { transition: background-color 120ms ease; } button:active { scale: 1; } }
