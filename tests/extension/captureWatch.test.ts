@@ -12,6 +12,10 @@ test('silence while paused or unknown is not a fault', () => {
   const w = new CaptureWatch(0);
   for (let t = 0; t < 30000; t += 100) { w.block(quiet, t); expect(w.check(t)).toBeNull(); }
 });
+test('silence after real sound is just silence', () => {
+  const w = new CaptureWatch(0); w.playing = true; w.block(loud, 0);
+  for (let t = 100; t < 60000; t += 100) { w.block(quiet, t); expect(w.check(t)).toBeNull(); }
+});
 test('any sound restarts the count', () => {
   const w = new CaptureWatch(0); w.playing = true;
   for (let t = 0; t < 30000; t += 100) { w.block(t % 5000 ? quiet : loud, t); expect(w.check(t)).toBeNull(); }

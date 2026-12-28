@@ -1,5 +1,5 @@
 import { clampSemitones } from '../analysis/transpose.ts';
-import type { Captured, ToProcessor } from '../audio/delayProcessor.ts';
+import type { Captured, FromProcessor, ToProcessor } from '../audio/delayProcessor.ts';
 import { PitchShift } from '../audio/pitchShift.ts';
 import { CaptureWatch } from './captureWatch.ts';
 import { DELAY_S, type FromPage, type News, PORT, type StartReply, type Status, type ToBackground, type ToOffscreen, type ToPage } from './messages.ts';
@@ -40,7 +40,7 @@ class Player {
     const node = this.#node = new AudioWorkletNode(context, 'delay', {
       numberOfInputs: 1, outputChannelCount: [2], processorOptions: { delayS: DELAY_S - shift.latency, epoch: this.#session.epoch },
     });
-    node.port.onmessage = ({ data }: MessageEvent<Captured>) => this.#captured(data);
+    node.port.onmessage = ({ data }: MessageEvent<FromProcessor>) => { if (data.type === 'captured') this.#captured(data); else this.#pause(false); };
     this.#worker.onmessage = ({ data }: MessageEvent<News>) => this.#news(data);
     this.#ask({ type: 'start', sampleRate: context.sampleRate, epoch: this.#session.epoch });
     context.createMediaStreamSource(this.#stream).connect(node).connect(shift.input);
@@ -93,9 +93,13 @@ class Player {
       this.#clock();
       return;
     }
-    this.#paused = m.event === 'pause';
-    this.#tell({ type: this.#paused ? 'pause' : 'resume' });
-    this.#set(this.#paused ? 'paused' : this.#heardSec > 0 ? 'playing' : 'listening');
+    this.#pause(m.event === 'pause');
+  }
+
+  #pause(on: boolean): void {
+    this.#paused = on;
+    this.#tell({ type: on ? 'pause' : 'resume' });
+    this.#set(on ? 'paused' : this.#heardSec > 0 ? 'playing' : 'listening');
     this.#clock();
   }
 
