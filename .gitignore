@@ -1,9 +1,9 @@
-node_modules
-dist
-models
-.venv
-audio
-.superpowers
-__pycache__
+node_modules/
+/dist/
+/models/
+/.venv/
+/audio/
+/.superpowers/
+__pycache__/
 .DS_Store
-tests/browser/page/*.wav
+/tests/browser/page/*.wav
