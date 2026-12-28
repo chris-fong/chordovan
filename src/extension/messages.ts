@@ -1,4 +1,6 @@
-import type { ChordParts } from '../analysis/types.ts';
+import type { ChordEvent } from '../analysis/engine.ts';
+import type { KeyReading } from '../analysis/keyTracker.ts';
+import type { BeatInBar, Meter } from '../analysis/rhythm.ts';
 import type { MediaEventName } from './session.ts';
 
 /** Playback delay on every site, in seconds. */
@@ -14,8 +16,13 @@ export type StartReply = { ok: true } | { ok: false; error: string };
 export type ToBackground = { to: 'background'; type: 'ended'; tabId: number };
 
 /** Page script to the hidden page. `playing` is null when the page gives no sign either way. */
-export type FromPage = { type: 'media'; event: MediaEventName } | { type: 'playing'; value: boolean | null };
+export type FromPage = { type: 'media'; event: MediaEventName } | { type: 'playing'; value: boolean | null } | { type: 'transpose'; semitones: number } | { type: 'close' };
+/**
+ * What the analysis has found since last time. Times are seconds since the start of this stretch of audio. Key, tempo and
+ * time signature are those of the moment being heard.
+ */
+export interface News { type: 'news'; epoch: number; events: ChordEvent[]; beats: BeatInBar[]; knownUntil: number; key: KeyReading | null; bpm: number | null; meter: Meter | null; slow: boolean }
+/** The second being heard at the wall-clock time `at`. */
+export interface Clock { type: 'clock'; epoch: number; sec: number; at: number; running: boolean }
 /** Hidden page to the page script. */
-export type ToPage =
-  | { type: 'status'; status: Status }
-  | { type: 'chord'; epoch: number; id: number; atSec: number; parts: ChordParts | null };   // null = N.C.
+export type ToPage = { type: 'status'; status: Status } | Clock | News;

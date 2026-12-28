@@ -1,0 +1,124 @@
+import type { BarStrip } from './barStrip.ts';
+import type { Measure } from './chartLayout.ts';
+import { ChartView } from './chartView.ts';
+import { el } from './draw.ts';
+import { NowView } from './nowView.ts';
+import css from './panel.css?inline';
+import { Drag, type Place } from './panelDrag.ts';
+import type { ChordView, Moment } from './timeline.ts';
+import type { Status } from './messages.ts';
+
+export type View = 'now' | 'chart';
+export interface PanelState { moment: Moment; strip: BarStrip | null; measures: () => Measure<ChordView>[]; key: string; bpm: number | null; dotted: boolean; meter: string }
+export interface PanelHandlers { close(): void; transpose(semitones: number): void; view(v: View): void; moved(p: Place): void }
+
+const EXIT_MS = 150, BPM_STEP = 1.5;
+const LABELS: Partial<Record<Status, string>> = { listening: 'Listening ahead...', paused: 'Paused', slow: 'Falling behind' };
+
+/** The panel on the page. Draws what it is told; knows nothing of sound or time. */
+export class Panel {
+  readonly #host = el('div');
+  readonly #root = this.#host.attachShadow({ mode: 'open' });
+  readonly #box = el('section', 'panel');
+  readonly #now = new NowView();
+  readonly #chart = new ChartView();
+  readonly #info = { key: el('span', 'key'), bpm: el('span', 'bpm'), meter: el('span', 'meter') };
+  readonly #amount = el('button', 'amount');
+  readonly #less = el('button', 'step', '\u2212');
+  readonly #more = el('button', 'step', '+');
+  readonly #views = { now: el('button', '', 'Now'), chart: el('button', '', 'Chart') };
+  readonly #status = el('span', 'status');
+  readonly #wait = el('div', 'wait');
+  readonly #still = matchMedia('(prefers-reduced-motion: reduce)');
+  readonly #on: PanelHandlers;
+  readonly #waitSec: number;
+  #drag: Drag | null = null;
+  #view: View;
+  #semitones = 0;
+  #bpm: number | null = null;
+  #state: Status = 'off';
+
+  constructor(on: PanelHandlers, { view = 'now' as View, waitSec = 4 } = {}) {
+    this.#on = on; this.#view = view; this.#waitSec = waitSec;
+    const top = el('div', 'top'), info = el('span', 'info'), tools = el('span', 'tools'), foot = el('div', 'foot'), stepper = el('span', 'transpose'), views = el('span', 'view'), close = el('button', 'close');
+    this.#box.setAttribute('aria-label', 'Chords');
+    stepper.setAttribute('role', 'group'); stepper.setAttribute('aria-label', 'Transpose'); stepper.append(this.#less, this.#amount, this.#more);
+    this.#less.setAttribute('aria-label', 'Down a semitone'); this.#more.setAttribute('aria-label', 'Up a semitone');
+    this.#less.addEventListener('click', () => this.#shift(this.#semitones - 1)); this.#more.addEventListener('click', () => this.#shift(this.#semitones + 1)); this.#amount.addEventListener('click', () => this.#shift(0));
+    views.setAttribute('role', 'group'); views.setAttribute('aria-label', 'View'); views.append(this.#views.now, this.#views.chart);
+    for (const v of ['now', 'chart'] as const) this.#views[v].addEventListener('click', () => this.#choose(v));
+    close.setAttribute('aria-label', 'Turn off chords'); close.addEventListener('click', () => on.close());
+    close.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>';
+    info.append(this.#info.key, stepper, this.#info.bpm, this.#info.meter); tools.append(views, close); top.append(info, tools);
+    this.#status.setAttribute('role', 'status'); this.#wait.append(el('i')); foot.append(this.#now.bar, this.#wait, this.#status);
+    this.#box.append(top, this.#now.row, this.#chart.root, foot);
+    const style = el('style'); style.textContent = css;
+    this.#root.append(style, this.#box);
+    this.#mark();
+  }
+
+  mount(doc: Document, place: Place | null = null): void {
+    this.#host.popover = 'manual';
+    // `all` first: the page's own rules for popovers or divs must not reach the host
+    this.#host.style.cssText = 'all: initial; position: fixed; inset: 0; width: 0; height: 0; margin: 0; padding: 0; border: 0; overflow: visible; background: none; display: block;';
+    doc.documentElement.append(this.#host);
+    this.#rise();
+    doc.addEventListener('fullscreenchange', this.#rise);
+    this.#drag = new Drag(this.#box, place, (p) => this.#on.moved(p));
+  }
+
+  /** Puts the panel above everything, full-screen video included. */
+  readonly #rise = (): void => { try { if (this.#host.matches(':popover-open')) this.#host.hidePopover(); this.#host.showPopover(); } catch { /* already gone */ } };
+
+  unmount(): void {
+    this.#drag?.end();
+    this.#host.ownerDocument.removeEventListener('fullscreenchange', this.#rise);
+    this.#box.classList.add('closed');
+    setTimeout(() => this.#host.remove(), EXIT_MS);
+  }
+
+  setStatus(status: Status, site: string): void {
+    if (status === this.#state) return;
+    const before = this.#state;
+    this.#state = status;
+    this.#box.dataset.status = status;
+    this.#status.textContent = LABELS[status] ?? '';
+    for (const a of this.#wait.getAnimations({ subtree: true })) a.cancel();
+    if (status === 'listening') {
+      this.#now.clear(); this.#bpm = null;
+      for (const i of Object.values(this.#info)) i.textContent = '';
+      (this.#wait.firstChild as HTMLElement).animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: this.#waitSec * 1000, fill: 'forwards' });     // the wait really is this long
+    }
+    if (status === 'blocked') this.#now.message(`Can't capture audio from ${site}. Normal playback restored.`);
+    else if (before === 'blocked') this.#now.clear();
+    this.#mark();
+  }
+
+  draw(s: PanelState): void {
+    if (this.#state === 'listening' || this.#state === 'blocked' || this.#state === 'off') return;
+    const measures = this.#view === 'chart' ? s.measures() : [], chart = measures.length > 0;
+    this.#box.dataset.show = chart ? 'chart' : 'now';
+    if (chart) this.#chart.show(measures, s.moment.current?.id ?? null);
+    else { this.#now.chords(s.moment); this.#now.strip(s.strip, this.#still.matches); }
+    const wants = this.#view === 'chart' && !chart && this.#state === 'playing' ? 'No steady beat' : (LABELS[this.#state] ?? '');
+    if (this.#status.textContent !== wants) this.#status.textContent = wants;
+    if (s.bpm === null || this.#bpm === null || Math.abs(s.bpm - this.#bpm) >= BPM_STEP) this.#bpm = s.bpm;      // a steady song shows a steady number
+    this.#text(this.#info.key, s.key); this.#text(this.#info.meter, s.meter);
+    this.#text(this.#info.bpm, this.#bpm === null ? '' : `\u2669${s.dotted ? '.' : ''} ${Math.round(this.#bpm)}`);
+  }
+
+  #text(e: HTMLElement, t: string): void { if (e.textContent !== t) e.textContent = t; }
+
+  #choose(v: View): void { this.#view = v; this.#mark(); this.#on.view(v); }
+  #shift(n: number): void { const to = Math.max(-12, Math.min(12, n)); if (to === this.#semitones) return; this.#semitones = to; this.#mark(); this.#on.transpose(to); }
+
+  #mark(): void {
+    this.#box.dataset.view = this.#view;
+    for (const v of ['now', 'chart'] as const) this.#views[v].setAttribute('aria-pressed', String(v === this.#view));
+    const n = this.#semitones;
+    this.#amount.textContent = n > 0 ? `+${n}` : n < 0 ? `\u2212${-n}` : '0';
+    this.#amount.classList.toggle('on', n !== 0);
+    this.#amount.setAttribute('aria-label', n ? `Transposed ${n} semitones. Back to 0` : 'Not transposed');
+    this.#less.disabled = n <= -12; this.#more.disabled = n >= 12;
+  }
+}

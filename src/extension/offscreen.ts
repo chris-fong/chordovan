@@ -1,7 +1,12 @@
+import { clampSemitones } from '../analysis/transpose.ts';
 import type { Captured, ToProcessor } from '../audio/delayProcessor.ts';
+import { PitchShift } from '../audio/pitchShift.ts';
 import { CaptureWatch } from './captureWatch.ts';
-import { DELAY_S, type FromPage, PORT, type StartReply, type Status, type ToBackground, type ToOffscreen, type ToPage } from './messages.ts';
+import { DELAY_S, type FromPage, type News, PORT, type StartReply, type Status, type ToBackground, type ToOffscreen, type ToPage } from './messages.ts';
 import { Session } from './session.ts';
+import type { ToWorker } from './worker.ts';
+
+const CLOCK_EVERY_MS = 250;
 
 /** Plays one tab's sound late, and reports to the panel on that tab. */
 class Player {
@@ -14,6 +19,11 @@ class Player {
   #stream: MediaStream | null = null;
   #status: Status = 'listening';
   #paused = false;
+  #shift: PitchShift | null = null;
+  readonly #worker = new Worker(new URL('worker.js', location.href), { type: 'module' });
+  #heardSec = 0;
+  #clockAt = 0;
+  #slow = false;
 
   constructor(tabId: number, epoch: number) { this.#tabId = tabId; this.#session = new Session({ activeTab: tabId, epoch }); }
 
@@ -24,13 +34,17 @@ class Player {
     this.#stream.getAudioTracks()[0].addEventListener('ended', () => this.#end());
     const context = this.#context = new AudioContext();
     await context.audioWorklet.addModule('delayProcessor.js');
+    const shift = this.#shift = await PitchShift.create(context, new URL('stretch.js', location.href).href);
     await context.resume();
     if (context.state !== 'running') throw new Error('the browser did not let the sound start');
     const node = this.#node = new AudioWorkletNode(context, 'delay', {
-      numberOfInputs: 1, outputChannelCount: [2], processorOptions: { delayS: DELAY_S, epoch: this.#session.epoch },
+      numberOfInputs: 1, outputChannelCount: [2], processorOptions: { delayS: DELAY_S - shift.latency, epoch: this.#session.epoch },
     });
     node.port.onmessage = ({ data }: MessageEvent<Captured>) => this.#captured(data);
-    context.createMediaStreamSource(this.#stream).connect(node).connect(context.destination);
+    this.#worker.onmessage = ({ data }: MessageEvent<News>) => this.#news(data);
+    this.#ask({ type: 'start', sampleRate: context.sampleRate, epoch: this.#session.epoch });
+    context.createMediaStreamSource(this.#stream).connect(node).connect(shift.input);
+    shift.output.connect(context.destination);
     setInterval(() => {
       const fault = this.#paused ? null : this.#watch.check(Date.now());
       if (fault === 'blocked') this.#set('blocked');
@@ -44,23 +58,48 @@ class Player {
     port.onMessage.addListener((m: FromPage) => this.#fromPage(m));
     port.onDisconnect.addListener(() => { if (this.#page === port) this.#end(); });      // closed or navigated away
     this.#send({ type: 'status', status: this.#status });
+    this.#clock();
   }
 
   #captured({ epoch, samples, played }: Captured): void {
     this.#watch.block(samples, Date.now());
     if (epoch !== this.#session.epoch) return;
-    if (this.#status === 'listening' && played > 0) this.#set('playing');
+    const { sampleRate, outputLatency } = this.#context!;
+    this.#heardSec = Math.max(0, played / sampleRate - this.#shift!.latency - (outputLatency || 0));
+    this.#ask({ type: 'samples', epoch, samples, heardSec: this.#heardSec }, [samples.buffer as ArrayBuffer]);
+    if (this.#status === 'listening' && played > 0) { this.#set(this.#slow ? 'slow' : 'playing'); this.#clock(); } else if (Date.now() - this.#clockAt >= CLOCK_EVERY_MS) this.#clock();
+  }
+
+  #news(n: News): void {
+    if (n.epoch !== this.#session.epoch) return;
+    this.#slow = n.slow;
+    if (this.#status === 'playing' && n.slow) this.#set('slow'); else if (this.#status === 'slow' && !n.slow) this.#set('playing');
+    this.#send(n);
+  }
+
+  #clock(): void {
+    this.#clockAt = Date.now();
+    this.#send({ type: 'clock', epoch: this.#session.epoch, sec: this.#heardSec, at: this.#clockAt, running: this.#status === 'playing' || this.#status === 'slow' });
   }
 
   #fromPage(m: FromPage): void {
     if (m.type === 'playing') { this.#watch.playing = m.value === true; return; }
+    if (m.type === 'transpose') { this.#shift!.semitones = clampSemitones(m.semitones); return; }
+    if (m.type === 'close') { this.#end(); return; }
     this.#session.onMedia(m.event);
-    if (m.event === 'seek') { this.#tell({ type: 'flush', epoch: this.#session.epoch }); if (!this.#paused) this.#set('listening'); return; }
+    if (m.event === 'seek') {
+      this.#tell({ type: 'flush', epoch: this.#session.epoch }); this.#ask({ type: 'reset', epoch: this.#session.epoch }); this.#heardSec = 0;
+      if (!this.#paused) this.#set('listening');
+      this.#clock();
+      return;
+    }
     this.#paused = m.event === 'pause';
     this.#tell({ type: this.#paused ? 'pause' : 'resume' });
-    this.#set(this.#paused ? 'paused' : 'listening');           // back to 'playing' with the next sound
+    this.#set(this.#paused ? 'paused' : this.#heardSec > 0 ? 'playing' : 'listening');
+    this.#clock();
   }
 
+  #ask(m: ToWorker, transfer: Transferable[] = []): void { this.#worker.postMessage(m, transfer); }
   #tell(m: ToProcessor): void { this.#node?.port.postMessage(m); }
   #send(m: ToPage): void { try { this.#page?.postMessage(m); } catch { /* the page has gone */ } }
   #set(status: Status): void { if (status !== this.#status) { this.#status = status; this.#send({ type: 'status', status }); } }

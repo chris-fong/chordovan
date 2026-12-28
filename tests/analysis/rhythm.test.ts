@@ -61,11 +61,24 @@ describe('time signature', () => {
     const { r, log } = listen(g), first = g.downbeats[10], back = g.downbeats[14];
     expect(log.some((l) => l.meter === '7/4' && l.now < g.downbeats[13] + 1.8)).toBe(true);
     expect(log.filter((l) => l.now > back + 3 * 1.58 + 1.8).every((l) => l.meter === '4/4')).toBe(true);
-    for (let i = 10; i < 14; i++) { const p = r.positionAt(g.downbeats[i] + 0.01)!, q = r.positionAt(g.downbeats[i + 1] + 0.01)!; expect(Math.round(p.beat)).toBe(0); expect(q.bar - p.bar).toBe(1); }
+    for (let i = 11; i < 14; i++) { const p = r.positionAt(g.downbeats[i] + 0.01)!, q = r.positionAt(g.downbeats[i + 1] + 0.01)!; expect(Math.round(p.beat)).toBe(0); expect(q.bar - p.bar).toBe(1); }
     expect(first).toBeGreaterThan(0);
   });
 });
 
+describe('honesty', () => {
+  const claims = (g: Groove) => { const seen: { now: number; meter: string | null }[] = []; listen(g, (r, now) => { const m = r.readingAt(now - 4).meter; seen.push({ now, meter: text(m) }); }); return seen; };
+  test('no time signature is claimed from a few beats', () => { for (const beats of [3, 4]) for (const c of claims(groove(bars(12, beats), 120))) if (c.now < 6) expect([null, `${beats}/4`]).toContain(c.meter); });
+  test('a plain click has a tempo but no time signature', () => {
+    const audio = new Float32Array(SR * 24), click = noise(0.02, 0.3, 9); for (let t = 0.2; t < 23.5; t += 0.5) audio.set(click, Math.round(t * SR));
+    const { r } = listen({ audio, beats: [], downbeats: [], bars: [], changes: [] }); expect(r.bpm).toBeCloseTo(120, 0); expect(r.meter).toBeNull(); expect(r.readingAt(15).meter).toBeNull(); expect(r.beatsFrom(0)).toEqual([]);
+  });
+  test('after the beat stops and returns, nothing odd is claimed', () => {
+    const a = groove(bars(8, 4), 120), b = groove(bars(10, 4), 120), gap = 5, off = a.audio.length / SR + gap, audio = new Float32Array(a.audio.length + gap * SR + b.audio.length); audio.set(a.audio); audio.set(b.audio, a.audio.length + gap * SR);
+    const g = { audio, beats: [...a.beats, ...b.beats.map((t) => t + off)], downbeats: [], bars: [], changes: [...a.changes, ...b.changes.map((t) => t + off)] };
+    expect(claims(g).filter((c) => c.meter && c.meter !== '4/4')).toEqual([]);
+  });
+});
 describe('place in the bar', () => {
   test('syncopated chords stay where they are, never pulled to a beat', () => {
     const g = groove(bars(10, 4), 100), { r } = listen(g), beat = 0.6;

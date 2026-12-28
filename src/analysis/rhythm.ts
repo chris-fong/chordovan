@@ -9,12 +9,12 @@ export interface BarPosition { bar: number; beat: number }
 export interface BeatInBar { t: number; bar: number; at: number; beats: number; unit: 4 | 8 }
 
 const SETTLED_S = 5, KEEP_BEATS = 220, WINDOW_BEATS = 72, OPEN_BEATS = 32, MIN_BEATS = 6, MIN_ONSET = 0.12, TEMPO_SPAN_S = 4;
-const FAST_BPM = 170, MIN_LEAD = 2, HOLD_UPDATES = 4, SLOTS = 4;
+const FAST_BPM = 170, MIN_LEAD = 0.2, EARN_SUPPORT = 0.3, KEEP_SUPPORT = 0.08, SURE_BEATS = 12, GAP_S = 2.5, EVEN = 0.1, HOLD_UPDATES = 4, SLOTS = 4;
 
 // Signs of a real beat: onsets stand out on it, readings a moment apart agree, spacing is even. Harder to earn than to keep.
 const EARN = { contrast: 1.7, agree: 0.95, jitter: 0.05 }, KEEP = { contrast: 1.4, agree: 0.85, jitter: 0.1 };
 
-interface Beat { t: number; evidence: BeatEvidence | null; place: BeatPlace | null; bar: number; compound: boolean }
+interface Beat { t: number; evidence: BeatEvidence | null; place: BeatPlace | null; bar: number; compound: boolean; sure: boolean }
 
 /** Beats a minute through a run of beat times, by least squares. */
 function slope(times: number[]): number | null {
@@ -34,7 +34,7 @@ function contrasted(patterns: Float32Array[]): Float32Array[] {
   for (const p of patterns) for (let i = 0; i < size; i++) mean[i] += p[i] / n;
   for (const p of patterns) for (let i = 0; i < size; i++) spread[i] += (p[i] - mean[i]) ** 2 / n;
   return patterns.map((p) => {
-    const out = p.map((v, i) => (v - mean[i]) / (Math.sqrt(spread[i]) + 0.05)), length = Math.sqrt(out.reduce((a, v) => a + v * v, 0)) || 1;
+    const out = p.map((v, i) => (v - mean[i]) / (Math.sqrt(spread[i]) + 0.15)), length = Math.sqrt(out.reduce((a, v) => a + v * v, 0)) || 1;
     return out.map((v) => v / length);
   });
 }
@@ -55,12 +55,13 @@ export class RhythmTracker {
   #meter: Meter | null = null;
   #candidate: Meter | null = null;        // shown once it has held for a second
   #held = 0;
+  #supports: number[] = [];               // evidence for bars in the last two seconds
 
   constructor(sr: number) { this.#sr = sr; this.reset(); }
 
   reset(): void {
     this.#curve = new OnsetCurve(this.#sr); this.#tracker = new BeatTracker(this.#curve.rate); this.#onsets = []; this.#firstOnset = 0; this.#peakAll = this.#peakLow = 0;
-    this.#beats = []; this.#changes = []; this.#sure = false; this.#previous = []; this.#agreed = []; this.#meter = this.#candidate = null; this.#held = 0;
+    this.#beats = []; this.#changes = []; this.#sure = false; this.#previous = []; this.#agreed = []; this.#meter = this.#candidate = null; this.#held = 0; this.#supports = [];
   }
 
   get beats(): number[] { return this.#beats.map((b) => b.t); }
@@ -93,7 +94,7 @@ export class RhythmTracker {
     const fresh = this.#sure ? found.map((i) => this.#centre(i)).filter((t) => t > last + 0.12 && t > now - SETTLED_S - 1) : [];
     // the first sure reading may claim everything it can still see
     const early = this.#sure && !settled.length ? found.map((i) => this.#centre(i)) : fresh;
-    this.#beats = [...settled, ...early.map((t): Beat => ({ t, evidence: null, place: null, bar: -1, compound: false }))];
+    this.#beats = [...settled, ...early.map((t): Beat => ({ t, evidence: null, place: null, bar: -1, compound: false, sure: this.#beats.some((b) => b.sure && Math.abs(b.t - t) < 0.05) }))];
     if (this.#sure) this.#bars();
     this.#forget(now);
   }
@@ -104,14 +105,14 @@ export class RhythmTracker {
     if (!b || sec - b.t > 2) return { bpm: null, meter: null };
     const near = this.#beats.slice(Math.max(0, i - 4), i + 5).map((q) => q.t).filter((t) => Math.abs(t - b.t) <= TEMPO_SPAN_S / 2 + 0.1), pulse = slope(near);
     if (!pulse) return { bpm: null, meter: null };
-    const meter = b.place && signature(b.place.count, b.compound, pulse);
+    const meter = b.place && b.sure ? signature(b.place.count, b.compound, pulse) : null;
     return { bpm: meter?.unit === 8 && meter.beats % 3 ? pulse / 2 : pulse, meter };
   }
 
-  /** Placed beats from a moment on. */
+  /** Beats from a moment on whose place in the bar is certain. */
   beatsFrom(sec: number): BeatInBar[] {
     const pulse = this.#pulse() ?? 0;
-    return this.#beats.filter((b) => b.t >= sec && b.place).map((b) => ({ t: b.t, bar: b.bar, at: b.place!.at, ...signature(b.place!.count, b.compound, pulse) }));
+    return this.#beats.filter((b) => b.t >= sec && b.place && b.sure).map((b) => ({ t: b.t, bar: b.bar, at: b.place!.at, ...signature(b.place!.count, b.compound, pulse) }));
   }
 
   positionAt(sec: number): BarPosition | null {
@@ -162,7 +163,9 @@ export class RhythmTracker {
   }
 
   #bars(): void {
-    const from = Math.max(0, this.#beats.length - WINDOW_BEATS), part = this.#beats.slice(from);
+    // a stretch without a beat starts the count again
+    const gap = this.#beats.findLastIndex((b, i) => i > 0 && b.t - this.#beats[i - 1].t > GAP_S);
+    const from = Math.max(0, gap, this.#beats.length - WINDOW_BEATS), part = this.#beats.slice(from);
     if (part.length < MIN_BEATS) return;
     part.forEach((b, k) => { const next = part[k + 1]?.t ?? b.t + (b.t - (part[k - 1]?.t ?? b.t - 0.5)); if (!b.evidence || b.t > part.at(-1)!.t - SETTLED_S) b.evidence = this.#hear(b.t, next - b.t) ?? b.evidence; });
     const heard = part.filter((b) => b.evidence);
@@ -176,21 +179,25 @@ export class RhythmTracker {
 
     const patterns = contrasted(heard.map((b) => b.evidence!.pattern)), accents = heard.map((b) => b.evidence!.accent), evidence = heard.map((b, k) => {
       const near = accents.slice(Math.max(0, k - 6), k + 7), top = Math.max(...near), low = Math.min(...near);
-      return { pattern: patterns[k], accent: top > low ? (b.evidence!.accent - low) / (top - low) : 0, change: this.#changeNear(b.t, heard[k + 1]?.t ?? b.t + 0.5) };
+      return { pattern: patterns[k], accent: top - low > EVEN * top ? (b.evidence!.accent - low) / (top - low) : 0, change: this.#changeNear(b.t, heard[k + 1]?.t ?? b.t + 0.5) };
     });
-    const anchor = this.#beats[from - 1]?.place, first = from > 0 && anchor && heard[0] === part[0] ? { count: anchor.count, at: (anchor.at + 1) % anchor.count } : undefined;
-    const { places, lead } = followBars(evidence, compound ? [2, 3, 4] : [3, 4, 5, 7], first);
+    const anchor = this.#beats[from - 1]?.place, first = from > 0 && from !== gap && anchor && heard[0] === part[0] ? { count: anchor.count, at: (anchor.at + 1) % anchor.count } : undefined;
+    const { places, lead, support } = followBars(evidence, compound ? [2, 3, 4] : [3, 4, 5, 7], first);
     let bar = from > 0 ? this.#beats[from - 1].bar : 0;
+    const enough = heard.length >= Math.min(SURE_BEATS, 4 * places.at(-1)!.count);
+    if (!enough) { this.#meter = null; this.#supports = []; }              // after a break it has to be earned again
+    this.#supports = [...this.#supports, support].slice(-8);
+    const steady = this.#supports.reduce((a, v) => a + v, 0) / this.#supports.length, sure = enough && lead >= MIN_LEAD && (this.#meter ? steady >= KEEP_SUPPORT : support >= EARN_SUPPORT);
     // older bars have had their hindsight and stay as they are; newer ones are read again
     const settled = Math.max(0, heard.length - OPEN_BEATS);
     heard.forEach((b, k) => {
       if (k < settled && b.place) { bar = b.bar; return; }
       if (places[k].at === 0) bar++;
-      b.place = places[k]; b.bar = bar; b.compound = compound;
+      b.place = places[k]; b.bar = bar; b.compound = compound; b.sure ||= sure;
     });
 
     const { count } = places.at(-1)!, pulse = this.#pulse() ?? 0;
-    if (lead < MIN_LEAD || heard.length < Math.min(count * 2, 8)) { if (!this.#meter) return; if (lead < MIN_LEAD) return; }
+    if (!sure) return;
     const next = signature(count, compound, pulse);
     const same = (m: Meter | null): boolean => m?.beats === next.beats && m.unit === next.unit;
     this.#held = same(this.#candidate) ? this.#held + 1 : 1;

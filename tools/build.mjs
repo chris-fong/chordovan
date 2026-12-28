@@ -8,7 +8,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = join(roo
 const scripts = {
   background: ['src/extension/background.ts', 'es'], offscreen: ['src/extension/offscreen.ts', 'es'],
   delayProcessor: ['src/audio/delayProcessor.ts', 'es'], pageScript: ['src/extension/pageScript.ts', 'iife'],
-  worker: ['src/extension/worker.ts', 'es'],
+  worker: ['src/extension/worker.ts', 'es'], netWorker: ['src/extension/netWorker.ts', 'es'],
 };
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -22,6 +22,7 @@ await Promise.all(Object.entries(scripts).filter(([, [file]]) => existsSync(join
 })));
 for (const f of ['manifest.json', 'offscreen.html']) copyFileSync(join(root, 'src/extension', f), join(out, f));
 if (existsSync(join(root, 'src/extension/fonts'))) cpSync(join(root, 'src/extension/fonts'), join(out, 'fonts'), { recursive: true });
+copyFileSync(join(root, 'node_modules/signalsmith-stretch/SignalsmithStretch.mjs'), join(out, 'stretch.js'));
 mkdirSync(join(out, 'ort')); mkdirSync(join(out, 'models'));
 for (const f of ['ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) copyFileSync(join(root, 'node_modules/onnxruntime-web/dist', f), join(out, 'ort', f));
 for (const f of [0, 1, 2, 3, 4].map((k) => `net${k}.onnx`)) copyFileSync(join(root, 'models', f), join(out, 'models', f));
