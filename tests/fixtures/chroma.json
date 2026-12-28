@@ -1,0 +1,83 @@
+{
+ "clean": {
+  "sr": 44100,
+  "input": {
+   "file": "clean-input.bin",
+   "dtype": "<i2",
+   "shape": [
+    220500
+   ]
+  },
+  "chroma": {
+   "file": "clean-chroma.bin",
+   "dtype": "<f4",
+   "shape": [
+    104,
+    12
+   ]
+  },
+  "level": {
+   "file": "clean-level.bin",
+   "dtype": "<f4",
+   "shape": [
+    104
+   ]
+  },
+  "t": {
+   "file": "clean-t.bin",
+   "dtype": "<f4",
+   "shape": [
+    104
+   ]
+  }
+ },
+ "noisy": {
+  "sr": 44100,
+  "input": {
+   "file": "noisy-input.bin",
+   "dtype": "<i2",
+   "shape": [
+    220500
+   ]
+  },
+  "chroma": {
+   "file": "noisy-chroma.bin",
+   "dtype": "<f4",
+   "shape": [
+    104,
+    12
+   ]
+  },
+  "level": {
+   "file": "noisy-level.bin",
+   "dtype": "<f4",
+   "shape": [
+    104
+   ]
+  },
+  "t": {
+   "file": "noisy-t.bin",
+   "dtype": "<f4",
+   "shape": [
+    104
+   ]
+  }
+ },
+ "viterbi": {
+  "scores": {
+   "file": "viterbi-scores.bin",
+   "dtype": "<f4",
+   "shape": [
+    104,
+    37
+   ]
+  },
+  "path": {
+   "file": "viterbi-path.bin",
+   "dtype": "<i4",
+   "shape": [
+    104
+   ]
+  }
+ }
+}
