@@ -31,6 +31,22 @@ test('a move up a tone shows within 12 s, once', () => {
   const changed = log.filter((l) => l.t > 32); expect(changed.map((l) => l.signature)).toContain(2); expect(changed.find((l) => l.signature === 2)!.t).toBeLessThanOrEqual(44);
   expect(new Set(changed.map((l) => l.signature)).size).toBeLessThanOrEqual(1);
 });
+test('with the song heard, every moment has its key: the start from the first chord, a change where it happens', () => {
+  const inC = [c(0), c(5), c(7), c(9, 'min')], { k } = play([...times(4, inC), ...times(4, inC.map((l) => c(l.root + 2, l.quality)))]);
+  expect(k.at(0)!.signature).toBe(0); expect(k.at(28)!.signature).toBe(0); expect(k.at(38)!.signature).toBe(2); expect(k.at(60)!.signature).toBe(2);
+  let changes = 0; for (let t = 0.25; t < 64; t += 0.25) changes += +(k.at(t)!.signature !== k.at(t - 0.25)!.signature); expect(changes).toBe(1);
+});
+test('a few bars that lean on another key do not change it', () => {
+  const { k } = play([...times(4, [c(9), c(2), c(4), c(9)]), c(4), c(11), c(4), ...times(3, [c(9), c(2), c(4), c(9)])]);
+  for (let t = 0; t < 60; t += 1) expect(k.at(t)!.signature, `${t} s`).toBe(3);
+});
+test('G major with a long E in it, as in Nyanyian Kemenangan, is not taken for A minor', () => {
+  const k = new KeyTracker(), song: [number, ChordLabel][] = [[33, c(4, 'min')], [36, c(0)], [41, c(9, 'min')], [45, c(2)], [48, c(4)], [68, c(0)], [72, c(7)], [76, c(2)], [79, c(9, 'min')], [82, c(0)], [85, c(7)], [88, c(2)], [91, c(9, 'min')], [94, c(0)], [98, c(4)]];
+  let shown = -9, turns = 0;
+  song.forEach(([from, l], i) => { for (let t = from; t < (song[i + 1]?.[0] ?? 112); t += 0.25) { k.push(l, 0.25, chroma(l), t); const now = k.at(t - 2)?.signature ?? -9; if (now !== shown) { shown = now; turns++; } } });
+  expect([40, 46, 74, 84, 92].map((t) => k.at(t)!.signature)).toEqual([1, 1, 1, 1, 1]); expect(k.at(55)!.signature).toBe(4); expect(k.at(110)!.signature).toBe(4);
+  expect(turns, 'changes shown while listening').toBeLessThanOrEqual(5);
+});
 test('one borrowed chord changes nothing', () => {
   const { log } = play([...times(3, [c(0), c(5), c(7), c(0)]), c(5, 'min'), ...times(2, [c(0), c(7), c(5), c(0)])]);
   expect(new Set(log.map((l) => l.signature))).toEqual(new Set([0]));

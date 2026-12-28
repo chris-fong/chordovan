@@ -30,6 +30,7 @@ interface Sample { t: number; values: Float32Array }
 /** Sound in, timed chords out. Knows nothing about browsers. */
 export class ChordEngine {
   readonly #model: ChordModel;
+  readonly #rememberS: number;
   #run = 0;                                   // rises on reset, so late answers can be recognised
   #cqt!: StreamingCqt;
   #chroma!: ChromaStream;
@@ -43,20 +44,20 @@ export class ChordEngine {
   #chromaHeard: Sample[] = [];
   #rhythm!: RhythmTracker;
   #keys!: KeyTracker;
-  #keyLog: { t: number; reading: KeyReading | null }[] = [];     // changes only
   #committed = 0;                             // frames before this are settled
   #lastState = 0;
   #recent: number[] = [];                     // settled states, ending at #committed
   #open: Open | null = null;
   #nextId = 1;
 
-  constructor(model: ChordModel) { this.#model = model; this.reset(); }
+  /** `rememberS` is how much of the song tempo, bars and key are judged by. */
+  constructor(model: ChordModel, rememberS = 600) { this.#model = model; this.#rememberS = rememberS; this.reset(); }
 
   /** Latest key, for spelling chords as they are announced. */
   get key(): KeyReading | null { return this.#keys.current; }
 
   readingAt(sec: number): Reading {
-    return { key: this.#keyLog.findLast((k) => k.t <= sec)?.reading ?? null, ...this.#rhythm.readingAt(sec), position: this.#rhythm.positionAt(sec) };
+    return { key: this.#keys.at(sec), ...this.#rhythm.readingAt(sec), position: this.#rhythm.positionAt(sec) };
   }
   beatsFrom(sec: number): BeatInBar[] { return this.#rhythm.beatsFrom(sec); }
   /** Chords that start before this moment are all known. */
@@ -68,7 +69,7 @@ export class ChordEngine {
     this.#run++;
     this.#cqt = new StreamingCqt(0, WINDOW_S + 1); this.#chroma = new ChromaStream(CQT_SR); this.#bass = new BassReader(CQT_SR);
     this.#steady = new SteadyPeaks(); this.#tuning = new TuningEstimator(); this.#applied = 0; this.#total = 0;
-    this.#levels = []; this.#bassHeard = []; this.#chromaHeard = []; this.#rhythm = new RhythmTracker(CQT_SR); this.#keys = new KeyTracker(); this.#keyLog = [];
+    this.#levels = []; this.#bassHeard = []; this.#chromaHeard = []; this.#rhythm = new RhythmTracker(CQT_SR, this.#rememberS); this.#keys = new KeyTracker(this.#rememberS);
     this.#committed = 0; this.#recent = []; this.#open = null;
   }
 
@@ -122,10 +123,7 @@ export class ChordEngine {
     const from = seconds(this.#committed), to = seconds(limit), pitches = new Float32Array(12);
     for (const r of this.#chromaHeard) if (r.t >= from && r.t < to) addTo(pitches, r.values);
     const top = Math.max(...pitches) || 1;
-    this.#keys.push(this.#open?.label ?? null, to - from, pitches.map((v) => (v / top) * (to - from)));
-    const reading = this.#keys.current, last = this.#keyLog.at(-1)?.reading;
-    if (reading?.signature !== last?.signature || reading?.key?.tonic !== last?.key?.tonic || reading?.key?.mode !== last?.key?.mode) this.#keyLog.push({ t: to, reading });
-    if (this.#keyLog.length > 200) this.#keyLog.shift();
+    this.#keys.push(this.#open?.label ?? null, to - from, pitches.map((v) => (v / top) * (to - from)), from);
   }
 
   #retune(): void {
