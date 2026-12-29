@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Twin } from '../../src/analysis/repeats.ts';
-import { type HeardBass, leadsUp, stepsDown, thirdInBass } from '../../src/analysis/thirdBass.ts';
+import { type HeardBass, climbs, leadsUp, stepsDown, thirdInBass } from '../../src/analysis/thirdBass.ts';
 
 const E = 4, G_SHARP = 8, FRAMES = 16;
 /** Beats of 16 frames; for each, how much the model gives E and G sharp as the bass, and how many dB louder than E it is measured. */
@@ -41,4 +41,16 @@ describe('leadsUp', () => {
   it('finds where the bass of E goes to its third on the way to A', () => { expect(up([[0.98, 0.001, -12], [0.98, 0.001, -12], [0.88, 0.08, 10], [0.7, 0.22, 9], [0.65, 0.2, 13]])).toBe(2 * FRAMES); });
   it('even after a single beat on the root', () => { expect(up([[0.98, 0.001, -12], [0.7, 0.22, 9], [0.65, 0.2, 13]])).toBe(FRAMES); });
   it('but not for one passing beat', () => { expect(up([[0.98, 0.001, -12], [0.98, 0.001, -12], [0.98, 0.001, -12], [0.3, 0.6, 12]])).toBeNull(); });
+});
+
+describe('climbs', () => {
+  const F_SHARP = 6;
+  /** For every beat, how many dB F sharp and G sharp are louder than E, and the model's hint of G sharp. */
+  const climb = (beats: [second: number, third: number, hint: number][]): number | null => {
+    const s = song(beats.map(([, , h]) => [0.6, h]));
+    return climbs(E, 0, beats.length * FRAMES, { ...s, louder: (a, _b, from) => { const b = beats[Math.round(from / FRAMES)]; return a === F_SHARP ? b[0] : a === G_SHARP ? b[1] : -20; } });
+  };
+  it('finds the third at the top of root, second, third', () => { expect(climb([[-14, -17, 0.01], [11, 6, 0.02], [4, 22, 0.19]])).toBe(2 * FRAMES); });
+  it('not where the chord was held before', () => { expect(climb([[-14, -17, 0.01], [-3, 4, 0.02], [4, 22, 0.19]])).toBeNull(); expect(climb([[-14, -17, 0.01], [-14, -17, 0.01], [11, 6, 0.02], [4, 22, 0.19]])).toBeNull(); });
+  it('nor where the third is not clearly there', () => { expect(climb([[-14, -17, 0.01], [11, 6, 0.02], [4, 3, 0.19]])).toBeNull(); expect(climb([[-14, -17, 0.01], [11, 6, 0.02], [4, 9, 0.001]])).toBeNull(); });
 });

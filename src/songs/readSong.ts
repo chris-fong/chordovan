@@ -14,7 +14,8 @@ import { settleBass } from '../analysis/settleBass.ts';
 import { type Look, trustSlow } from '../analysis/slowLook.ts';
 import { BassMeter } from '../analysis/bassMeter.ts';
 import { renameByBass } from '../analysis/slash.ts';
-import { type HeardBass, leadsUp, stepsDown, thirdInBass } from '../analysis/thirdBass.ts';
+import { climbs, type HeardBass, leadsUp, stepsDown, thirdInBass } from '../analysis/thirdBass.ts';
+import { hintsMinor, turnsMinor } from '../analysis/turnsMinor.ts';
 import { TuningEstimator } from '../analysis/tuning.ts';
 import type { ChordLabel, Quality } from '../analysis/types.ts';
 import { type ChordModel, HEADS, type ModelFrames } from '../model/models.ts';
@@ -101,9 +102,19 @@ export async function readSong(model: ChordModel, x: Float32Array, on: (share: n
         const l = c.label, next = settled[i + 1];
         if (!l || l.bass !== l.root || !isMajor(l.quality)) return [c];
         // the bass may move under a chord that stays: E, E/D; or B7, B7/D sharp when Em comes next
-        const a = frameOf(c.startSec), z = frameOf(next?.startSec ?? length), up = next?.label?.root === (l.root + 5) % 12 ? leadsUp(l.root, a, z, under) : null, down = up === null ? stepsDown(l.root, a, z, under) : null;
+        const a = frameOf(c.startSec), z = frameOf(next?.startSec ?? length), up = next?.label?.root === (l.root + 5) % 12 ? leadsUp(l.root, a, z, under) : null;
+        const top = up === null ? climbs(l.root, a, z, under) : null, down = up === null && top === null ? stepsDown(l.root, a, z, under) : null;
+        if (top !== null) return [c, { ...c, startSec: secondsOf(top), label: { root: l.root, quality: 'maj' as const, bass: (l.root + 4) % 12 } }];
         if (up !== null) return [c, { ...c, startSec: secondsOf(up), label: { ...l, bass: (l.root + 4) % 12 } }];
         return down === null ? [c] : [c, { ...c, startSec: secondsOf(down), label: { root: l.root, quality: 'maj' as const, bass: (l.root + 10) % 12 } }];
+      })
+      .flatMap((c, i, l) => {
+        // D, Dm, A: the chord turns minor on its way home
+        const next = l[i + 1]?.label;
+        if (!c.label || !next || c.label.bass !== c.label.root || triadOf(c.label.quality) !== 'maj' || next.root !== (c.label.root + 7) % 12) return [c];
+        const own = beats.flatMap((t, k) => { const z = beats[k + 1] ?? length; return Math.min(z, l[i + 1].startSec) - Math.max(t, c.startSec) > (z - t) / 2 ? [k] : []; });
+        const turn = turnsMinor(x, 0, c.label.root, own.map((k) => [beats[k], beats[k + 1] ?? length]), cents);
+        return turn === null || !hintsMinor(c.label.root, own.slice(turn), { triad: heard.triad, spans, twins }) ? [c] : [c, { ...c, startSec: beats[own[turn]], label: { root: c.label.root, quality: 'min' as const, bass: c.label.root } }];
       });
     const chords = quantize(named, bars).filter((c, i, l) => JSON.stringify(c.label) !== JSON.stringify(l[i - 1]?.label ?? 0)).map(({ startSec, label }) => ({ startSec, label }));
 

@@ -10,6 +10,8 @@ const PER_DB = 0.2, LIMIT = -0.72;
 const WALKS_FROM = 2;
 /** How many beats a bass note has to stay to be written on its own. */
 const STAYS = 2;
+/** Two notes this far apart leave no doubt which is the bass. */
+const CLEAR_DB = 8;
 
 export interface HeardBass { /** 13 a frame: none, then C to B. */ bass: Float32Array; /** The beats as frames. */ spans: [from: number, to: number][]; twins: Twin[][]; /** By how many dB one pitch class is louder in the bass than another, between two frames. */ louder(a: number, b: number, from: number, to: number): number }
 
@@ -39,6 +41,17 @@ export const stepsDown = (root: number, from: number, to: number, heard: HeardBa
  * is enough before it.
  */
 export const leadsUp = (root: number, from: number, to: number, heard: HeardBass): number | null => movesTo((root + 4) % 12, 1, root, from, to, heard);
+
+/**
+ * Where a bass that climbs through a chord of three beats, one note a beat, reaches the third: E, F sharp, G sharp. Then every
+ * beat stands for itself, and the last is E/G sharp. A chord that was held before keeps its name: there the bass only walks on.
+ */
+export function climbs(root: number, from: number, to: number, heard: HeardBass): number | null {
+  const beats = beatsOf(from, to, heard).map((i) => heard.spans[i]), third = (root + 4) % 12;
+  if (beats.length !== 3) return null;
+  const [, second, last] = beats;
+  return heard.louder((root + 2) % 12, root, ...second) > CLEAR_DB && heard.louder(third, root, ...last) > CLEAR_DB && leans(third, root, [[last, 1]], heard) > 0 ? last[0] : null;
+}
 
 function movesTo(note: number, head: number, root: number, from: number, to: number, heard: HeardBass): number | null {
   const beats = beatsOf(from, to, heard), at = (i: number): number => heard.spans[beats[i]][0];
