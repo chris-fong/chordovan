@@ -1,8 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Chord panel",
-  "version": "0.7.9",
+  "name": "Chordovan: live chords",
+  "version": "0.8.0",
   "description": "Shows the chords of the music playing in this tab, slash chords included. Everything runs on your computer.",
+  "homepage_url": "https://github.com/chris-fong/chordovan",
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
   "minimum_chrome_version": "116",
   "permissions": [
     "tabCapture",
@@ -17,6 +19,7 @@
         "https://www.youtube.com/*",
         "https://music.youtube.com/*"
       ],
+      "all_frames": true,
       "js": [
         "youtubeTap.js"
       ],
@@ -33,7 +36,8 @@
     "open_in_tab": true
   },
   "action": {
-    "default_title": "Show chords for this tab (version 0.7.9)"
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" },
+    "default_title": "Show chords for this tab (version 0.8.0)"
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"

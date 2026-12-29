@@ -3,15 +3,15 @@ import { chordNodes, el } from './draw.ts';
 import { Following, Glide } from './glide.ts';
 import type { ChordView } from './timeline.ts';
 
-/** Where the chord being heard stands, from the left: the one before it still shows. */
-const ANCHOR_PX = 72;
-/** The size of the chord being heard, and the most room it may take: the next one has to stay in view. */
-const LARGE_PX = 72, WIDEST_PX = 292;
+/** Where the chord being heard stands, from the left, so that the one before it still shows; its size; and the most room it may take, so that the next one stays in view. */
+export interface Sizes { anchor: number; large: number; widest: number }
+const PANEL: Sizes = { anchor: 72, large: 72, widest: 292 };
 
 /** Every chord of the song on one ribbon, the one being heard large and always in the same place, above its bar. */
 export class NowView {
   readonly row = el('div', 'row scrolls');
   readonly bar = el('div', 'bar none');
+  sizes: Sizes;
   readonly #head = el('div', 'head');
   readonly #glide = new Glide(this.row, 'scrollLeft');
   readonly #following = new Following();
@@ -21,7 +21,8 @@ export class NowView {
   #away = false;
   #strip = '';
 
-  constructor() {
+  constructor(sizes = PANEL) {
+    this.sizes = sizes;
     this.row.addEventListener('wheel', (e) => {
       // a plain mouse wheel turns the ribbon too
       const by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY * (e.deltaMode === 1 ? 16 : 1);
@@ -44,7 +45,7 @@ export class NowView {
       if (seen) this.row.scrollLeft += seen.item.offsetLeft - seen.left;          // what the user is looking at stays where it is
     }
     if (!follows) return;
-    const goal = Math.max(0, (this.#items[at]?.offsetLeft ?? ANCHOR_PX) - ANCHOR_PX);
+    const goal = Math.max(0, (this.#items[at]?.offsetLeft ?? this.sizes.anchor) - this.sizes.anchor);
     // the next chord is simply there, with the sound; only coming back from elsewhere is shown as a movement
     if (this.#away) { this.#glide.to(goal); this.#away = this.#glide.moving; } else if (changed) this.#glide.to(goal, true);
   }
@@ -66,7 +67,7 @@ export class NowView {
     e.className = on ? 'chord now' : 'chord near'; e.style.fontSize = '';
     if (!on) { e.removeAttribute('aria-current'); return; }
     e.setAttribute('aria-current', 'true');
-    if (e.offsetWidth > WIDEST_PX) e.style.fontSize = `${Math.floor((LARGE_PX * WIDEST_PX) / e.offsetWidth)}px`;
+    const { large, widest } = this.sizes; if (e.offsetWidth > widest) e.style.fontSize = `${Math.floor((large * widest) / e.offsetWidth)}px`;
   }
   #firstSeen(): { item: HTMLElement; left: number } | null { const x = this.row.scrollLeft, item = this.#items.find((e) => e.offsetLeft + e.offsetWidth > x); return item ? { item, left: item.offsetLeft } : null; }
 

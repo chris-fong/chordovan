@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chordovan: every chord, down to the bass</title>
+<meta name="description" content="Put in a song and get its whole chord chart: slash chords, key, tempo and time signature. Free, open source, and everything stays on your computer.">
+<meta name="theme-color" content="#5b1a2b">
+<meta name="color-scheme" content="dark">
+<meta property="og:title" content="Chordovan">
+<meta property="og:description" content="Every chord, down to the bass. Put in a song and get its whole chart, on your own computer.">
+<meta property="og:type" content="website">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="fonts/charis-sil-bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<header class="site">
+  <a class="brand" href="./" id="brand"><img src="icons/icon.svg" width="28" height="28" alt="">Chordovan</a>
+  <nav aria-label="Site"><a href="#extension">Extension</a><a href="https://github.com/chris-fong/chordovan">Source code</a></nav>
+</header>
+
+<main>
+<section id="home">
+  <h1 class="headline"><span class="top">Every chord</span><i class="cutline" aria-hidden="true"></i><span class="under"><span class="unseen">, </span>down to the bass</span></h1>
+  <p class="lead">Put in a song and get its whole chart, with slash chords, key, tempo and time signature.</p>
+  <form id="open" novalidate>
+    <label class="unseen" for="link">Link to a song</label>
+    <input id="link" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube, Spotify or audio link">
+    <button type="submit" class="main">Read chords</button>
+  </form>
+  <p class="or"><button type="button" class="second" id="choose">Choose a song file</button><span>or drop one anywhere on this page. MP3, WAV, AIFF, FLAC, M4A and OGG all work.</span></p>
+  <p class="or"><button type="button" class="second" id="demo">Try the demo song</button><span>Half a minute, with five slash chords in it.</span></p>
+  <input id="file" type="file" hidden accept="audio/*,video/mp4,video/webm,.mp3,.wav,.aif,.aiff,.aifc,.flac,.m4a,.aac,.ogg,.oga,.opus,.webm,.mp4">
+  <p class="problem" id="problem" role="alert"></p>
+  <section class="recent" aria-labelledby="recent-title">
+    <h2 id="recent-title">Your songs</h2>
+    <ul id="songs"></ul>
+  </section>
+  <section class="notes">
+    <div><h2>It stays with you</h2><p>The song is read by your own computer. No sound, link or chart is sent anywhere, and there is no account.</p></div>
+    <div><h2>It listens twice</h2><p>First an FFT turns the whole song into a picture of its pitches, and you have a chart within seconds. Then it is heard again at half speed, which corrects the short chords.</p></div>
+    <div><h2>Links have limits</h2><p>YouTube and Spotify don't let a website read their sound. The browser extension reads YouTube songs whole. Without it, you play the song in another tab and share that tab's sound.</p></div>
+  </section>
+</section>
+
+<section id="song" hidden aria-label="Song">
+  <div class="stage" id="stage">
+    <div class="about"><button type="button" class="back" id="back">All songs</button><strong id="title"></strong><span id="facts"></span><span id="status" role="status"></span></div>
+    <div class="hear"><div id="ribbon"></div><div id="video" hidden></div></div>
+    <div id="where"></div>
+    <div class="controls" id="controls"></div>
+  </div>
+  <article class="paper" id="paper" hidden>
+    <header><div><h2 id="paper-title"></h2><p id="paper-about"></p></div><div class="paper-tools"><button type="button" id="copy">Copy as text</button><button type="button" id="print">Print or save as PDF</button></div></header>
+    <div id="sheet"></div>
+  </article>
+</section>
+</main>
+
+<section class="extension" id="extension" aria-labelledby="extension-title">
+  <div><h2 id="extension-title">Take it to the player</h2>
+  <p>The extension is the small version: a panel with the chords, on top of YouTube, Spotify or whatever is playing in the tab.</p></div>
+  <ul>
+    <li><a class="main" id="chrome" href="https://github.com/chris-fong/chordovan/releases/latest">Get it for Chrome</a><small id="chrome-how"></small></li>
+    <li><a class="second" id="firefox" href="https://github.com/chris-fong/chordovan#firefox">Firefox: in the works</a><small id="firefox-how"></small></li>
+  </ul>
+</section>
+<footer><p>Chordovan is free and <a href="https://github.com/chris-fong/chordovan">open source</a>. Chord networks by <a href="https://github.com/music-x-lab/ISMIR2019-Large-Vocabulary-Chord-Recognition">Music X Lab</a>. <a href="licences.txt">Licences</a></p></footer>
+
+<dialog id="share" aria-labelledby="share-title">
+  <h2 id="share-title"></h2>
+  <p id="share-why"></p>
+  <ol id="share-steps"></ol>
+  <p class="problem" id="share-problem" role="alert"></p>
+  <div class="actions"><button type="button" class="second" id="share-close">Cancel</button><button type="button" class="main" id="share-go" autofocus>Share a tab's sound</button></div>
+</dialog>
+<div class="drop" id="drop" aria-hidden="true"><p>Drop it to read its chords</p></div>
+</body>
+</html>

@@ -5,7 +5,7 @@ Status: **passed on Spotify and YouTube**, run by Chris on 2026-12-28
 ## Steps
 
 1. Open `chrome://version` and note the version below.
-2. Open `chrome://extensions`, turn on Developer mode, click "Load unpacked", choose `/Users/chris/Documents/My_CodeBase/chord-extension/experiments/spotify-capture/`.
+2. Open `chrome://extensions`, turn on Developer mode, click "Load unpacked", choose `experiments/spotify-capture/`.
 3. Pin "Capture test" to the toolbar (puzzle-piece icon, then pin).
 4. Open `https://open.spotify.com`, sign in, start a song. Use material without long silences. Keep it playing until step 8 tells you to pause.
 5. Click the "Capture test" button once. The badge shows `...`, then the level in dBFS each second (for example `-23`; `-99` is silence).

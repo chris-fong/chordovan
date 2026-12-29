@@ -22,9 +22,9 @@
 - Chord times are never rounded to a beat. Only the Chart view's written position is.
 - Analysis failure or slowness must never interrupt sound.
 - Standard names shown: maj, min, 7, maj7, m7, sus2, sus4, add9, 6, dim, aug, m7b5, each with any slash bass.
-- P6 lives at `/Users/chris/Documents/NTHU_FILES/Academics/Semester_7/DSP_Lab/Final_Project/P6` and is read-only.
+- P6 lives at `$P6` (a course project, not part of this repository) and is read-only.
 - Model files are never committed. `tools/fetch_models.sh` downloads them and checks SHA-256. **Ask Chris before the first download.**
-- All paths below are relative to `/Users/chris/Documents/My_CodeBase/chord-extension`.
+- All paths below are relative to this repository.
 - Skills while building: `superpowers:test-driven-development` for every task with tests, `superpowers:systematic-debugging` for any failure, `superpowers:verification-before-completion` before ticking a task off.
 - Skills for the panel (Task 16): `emil-design-eng`, `apple-design` and `animate` are the main rules; `gestures`, `break-ui`, `animation-performance` and `review-animations` support them. Values come from the spec's "Look and motion" section and `design/panel-mockup.html`.
 - Commit messages end with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`. Never push.

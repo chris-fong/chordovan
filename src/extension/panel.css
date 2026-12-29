@@ -30,43 +30,7 @@ button:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory)
 .step:disabled { opacity: .35; cursor: default; scale: 1; }
 @media (hover: hover) and (pointer: fine) { .close:hover, .gear:hover, .step:hover:enabled { color: var(--ivory); } }
 
-.transpose { display: flex; align-items: center; height: 26px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--rosewood); }
-.step { width: 24px; height: 26px; font-size: 15px; line-height: 26px; }
-.amount { min-width: 26px; height: 26px; line-height: 26px; color: var(--rose); border-radius: 6px; transition: scale 120ms var(--ease-out); }
-.amount.on { color: var(--ivory); }
-
-.metronome { display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px 0 6px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--rosewood); color: var(--rose); transition: scale 120ms var(--ease-out), background-color 120ms ease, color 120ms ease; }
-.metronome:has(.bpm:empty) { display: none; }
-.metronome:active { scale: .97; }
-.metronome[aria-pressed="true"] { background: var(--rosewood); color: var(--ivory); }
-/* Driven by the song while it ticks; only when turned off does it swing back by itself */
-.needle { transform-origin: 9px 13px; transition: transform 160ms var(--ease-out); }
-.metronome[aria-pressed="true"] .needle { stroke: var(--brass); transition: none; }
 @media (hover: hover) and (pointer: fine) { .metronome:hover, .view button:hover { color: var(--ivory); } }
-
-/* The card grows out of the gear and goes back into it, a little faster */
-.settings { position: absolute; right: 0; top: calc(100% + 8px); box-sizing: border-box; width: 264px; padding: 6px 8px 6px 16px; background: var(--felt); color: var(--ivory); border-radius: 14px; cursor: default;
-  box-shadow: inset 0 0 0 1px var(--rosewood), 0 1px 2px rgb(29 9 16 / .35), 0 14px 36px rgb(29 9 16 / .38);
-  visibility: hidden; opacity: 0; scale: .96; transform-origin: calc(100% - 58px) 0; transition: opacity 120ms var(--ease-out), scale 120ms var(--ease-out), visibility 0s 120ms; }
-.settings.above { top: auto; bottom: calc(100% + 8px); transform-origin: calc(100% - 58px) 100%; }
-.settings.open { visibility: visible; opacity: 1; scale: 1; transition: opacity 180ms var(--ease-out), scale 180ms var(--ease-out); }
-.settings.at-once { transition: none; }
-.setting { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 36px; padding-right: 8px; text-align: left; }
-.setting small { display: block; color: var(--rose); font: 400 12px/14px system-ui, sans-serif; }
-.setting:has(small) { min-height: 44px; }
-.setting.off { opacity: .45; }
-.settings hr { all: unset; display: block; height: 1px; margin: 5px 8px 5px 0; background: var(--rosewood); }
-.switch { flex: none; position: relative; width: 36px; height: 22px; border-radius: 11px; background: var(--ebony); transition: background-color 160ms ease, scale 120ms var(--ease-out); }
-.setting:active .switch { scale: .97; }
-.switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--rose); transition: transform 160ms var(--ease-out), background-color 160ms ease; }
-.setting[aria-checked="true"] .switch { background: var(--rosewood); }
-.setting[aria-checked="true"] .switch::after { transform: translateX(14px); background: var(--ivory); }
-.beats { min-width: 58px; text-align: center; color: var(--rose); font-variant-numeric: tabular-nums; }
-.beats.on { color: var(--ivory); }
-.volume { all: unset; box-sizing: border-box; width: 118px; height: 24px; cursor: pointer; }
-.volume::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--ivory) var(--at), var(--ebony) var(--at)); }
-.volume::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--ivory); box-shadow: 0 1px 2px rgb(29 9 16 / .5); }
-.volume:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory); border-radius: 8px; }
 
 .view { position: relative; display: grid; grid-template-columns: 1fr 1fr; border-radius: 8px; background: var(--ebony); padding: 2px; }
 .view::before { content: ""; position: absolute; inset: 2px 50% 2px 2px; border-radius: 6px; background: var(--rosewood); transition: transform 160ms var(--ease-out); }
@@ -93,16 +57,6 @@ button:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory)
 .whole :is(.chord, .written) { transition: scale 120ms var(--ease-out); }
 .whole :is(.chord, .written):active { scale: .97; }
 @media (hover: hover) and (pointer: fine) { .whole :is(.near, .written, .hold):hover { color: var(--ivory); opacity: 1; } }
-.sign { font-weight: 400; margin: 0 -.05em 0 -.03em; }
-.sign.flat { margin: 0 -.16em 0 -.2em; }
-sup { font-size: .46em; line-height: 1; vertical-align: baseline; position: relative; top: -.78em; margin-left: .06em; letter-spacing: -.005em; }
-/* the typeface draws its plus thin and with wide sides: C\266F+ needs it as strong as the letters */
-sup.plus { font-size: .6em; top: -.5em; margin: 0 -.14em 0 -.1em; -webkit-text-stroke: .055em currentColor; }
-/* The bass sits below the chord, in brass, after a drawn slash */
-.slash { flex: none; width: .07em; height: .98em; margin: 0 .1em 0 .2em; background: var(--brass); rotate: 22deg; align-self: center; translate: 0 .06em; border-radius: 1px; }
-.bass { color: var(--brass); font-size: .74em; position: relative; top: .16em; }
-.near .slash { background: currentColor; }
-.near .bass { color: inherit; }
 .panel[data-status="paused"] .now { opacity: .5; }
 
 /* Two bars a line, a dot for each held beat, a line on top for chords inside one beat */

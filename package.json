@@ -1,12 +1,14 @@
 {
-  "name": "chord-extension",
+  "name": "chordovan",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.8.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "test": "vitest run",
     "types": "tsc --noEmit",
-    "build": "node tools/build.mjs"
+    "build": "node tools/build.mjs",
+    "build:web": "node tools/build_web.mjs"
   },
   "devDependencies": {
     "@fontsource/charis-sil": "6.0.1",

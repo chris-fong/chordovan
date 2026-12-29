@@ -9,20 +9,20 @@ export interface Measure<C extends ChartChord = ChartChord> { bar: number; line:
 
 const BARS_A_LINE = 2, LINES = 3, ON_BEAT = 0.12, HALF = [0.38, 0.7] as const;
 const isCompound = (b: BeatInBar): boolean => b.unit === 8 && b.beats % 3 === 0 && b.beats > 3;
-const lineOf = (bar: number): number => Math.floor((bar + 1) / BARS_A_LINE);        // a pickup, bar 0, has a line to itself
+const lineOf = (bar: number, bars: number): number => Math.floor((bar - 1) / bars) + 1;        // a pickup, bar 0, has a line to itself
 
 /**
  * Lays chords out in bars, as in number notation with chords for notes: a dot is a held beat, and a line above joins what
  * falls inside one beat. Places are written to the nearest half or quarter of a beat; exact times are untouched. `whole`
- * lays out every bar there is; otherwise only the lines around the moment being heard.
+ * lays out every bar there is; otherwise only the lines around the moment being heard. `bars` is how many a line holds.
  */
-export function layoutChart<C extends ChartChord>(beats: BeatInBar[], chords: C[], heardSec: number, knownUntil: number, whole = false): Measure<C>[] {
+export function layoutChart<C extends ChartChord>(beats: BeatInBar[], chords: C[], heardSec: number, knownUntil: number, whole = false, bars = BARS_A_LINE): Measure<C>[] {
   const now = beats.findLastIndex((b) => b.t <= heardSec + 0.05), last = beats.at(-1);
   if (!last || (!whole && heardSec - last.t > 3)) return [];
-  const topLine = Math.max(lineOf(beats[0].bar), lineOf(beats[Math.max(0, now)].bar) - 1), out: Measure<C>[] = [];
+  const topLine = Math.max(lineOf(beats[0].bar, bars), lineOf(beats[Math.max(0, now)].bar, bars) - 1), out: Measure<C>[] = [];
   for (let i = 0; i < beats.length; ) {
     const first = beats[i], bar = beatsOf(beats, i);
-    const line = lineOf(first.bar), from = i;
+    const line = lineOf(first.bar, bars), from = i;
     i += bar.length;
     if (!whole && (line < topLine || line >= topLine + LINES)) continue;
     const compound = isCompound(first), full = compound ? first.beats / 3 : first.beats, cells = bar.map((_, k) => cellAt(beats, from + k, chords, knownUntil, compound));

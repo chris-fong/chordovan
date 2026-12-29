@@ -23,7 +23,7 @@ async function show(): Promise<void> {
     text.append(name, more); item.append(text, button);
     return item;
   }));
-  if (!songs.length) { const item = document.createElement('li'); item.textContent = 'No songs yet. Play one with the chord panel open for at least 45 seconds.'; list.append(item); }
+  if (!songs.length) { const item = document.createElement('li'); item.textContent = 'No songs yet. Play one with Chordovan open for at least 45 seconds.'; list.append(item); }
 }
 document.getElementById('version')!.textContent = `Version ${chrome.runtime.getManifest().version}`;
 confirming(all, songStore.clear);

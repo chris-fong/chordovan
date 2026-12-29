@@ -1,6 +1,11 @@
 node_modules/
 /dist/
-/models/
+/dist-test/
+/site/
+/*.zip
+/models/chords_lvc*.onnx
+/models/chordnet.onnx
+/models/*.part
 /.venv/
 /audio/
 /.superpowers/

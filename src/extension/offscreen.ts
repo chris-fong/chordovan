@@ -1,10 +1,10 @@
 import { clampSemitones } from '../analysis/transpose.ts';
 import { Clicker } from '../audio/clicker.ts';
+import { decode } from '../audio/decode.ts';
 import type { Captured, FromProcessor, ToProcessor } from '../audio/delayProcessor.ts';
 import { PitchShift } from '../audio/pitchShift.ts';
 import { CaptureWatch } from './captureWatch.ts';
 import { assemble, UnknownSound } from '../songs/container.ts';
-import { CQT_SR } from '../analysis/cqt.ts';
 import { type CaptureReply, DELAY_S, type Fault, LOADED, type FromPage, type News, PORT, type StartReply, type Status, type ToBackground, type ToOffscreen, type ToPage } from './messages.ts';
 import { Session } from './session.ts';
 import type { AboutSong, ToWorker } from './worker.ts';
@@ -142,11 +142,6 @@ class Transposer {
 }
 
 const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-/** Any sound file, as the analysis wants it: mono at 22.05 kHz. */
-async function decode(file: Uint8Array<ArrayBuffer>): Promise<Float32Array> {
-  const sound = await new OfflineAudioContext(1, CQT_SR, CQT_SR).decodeAudioData(file.buffer), left = sound.getChannelData(0), right = sound.numberOfChannels > 1 ? sound.getChannelData(1) : left;
-  return left.map((v, i) => (v + right[i]) / 2);
-}
 
 /** Serves the panel on one tab: reads its songs whole where the page can hand them over, and follows it live elsewhere. */
 class Host {

@@ -3,6 +3,8 @@ import type { Measure } from './chartLayout.ts';
 import { ChartView } from './chartView.ts';
 import { el } from './draw.ts';
 import { NowView } from './nowView.ts';
+import chordCss from './chord.css?inline';
+import controlsCss from './controls.css?inline';
 import css from './panel.css?inline';
 import { Drag, type Place } from './panelDrag.ts';
 import { DEFAULTS, type Settings } from './settings.ts';
@@ -67,7 +69,7 @@ export class Panel {
     // a click must not leave a button holding the keyboard: the space bar belongs to the player
     this.#box.addEventListener('mousedown', (e) => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); });
     this.#box.append(top, this.#now.row, this.#chart.root, foot, this.#card.root);
-    const style = el('style'); style.textContent = css;
+    const style = el('style'); style.textContent = chordCss + controlsCss + css;
     this.#root.append(style, this.#box);
     this.#mark();
   }

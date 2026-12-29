@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "tests/fixtures"
-P6 = Path("/Users/chris/Documents/NTHU_FILES/Academics/Semester_7/DSP_Lab/Final_Project/P6")
+P6 = Path(os.environ.get("P6", "../P6"))              # the course project the first tests were checked against
 
 
 def save(name: str, array: np.ndarray, dtype: str = "<f4") -> dict:

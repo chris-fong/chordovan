@@ -1,0 +1,11 @@
+/* How a chord is drawn, in the panel and on the site */
+.sign { font-weight: 400; margin: 0 -.05em 0 -.03em; }
+.sign.flat { margin: 0 -.16em 0 -.2em; }
+sup { font-size: .46em; line-height: 1; vertical-align: baseline; position: relative; top: -.78em; margin-left: .06em; letter-spacing: -.005em; }
+/* the typeface draws its plus thin and with wide sides: C\266F+ needs it as strong as the letters */
+sup.plus { font-size: .6em; top: -.5em; margin: 0 -.14em 0 -.1em; -webkit-text-stroke: .055em currentColor; }
+/* The bass sits below the chord, in brass, after a drawn slash */
+.slash { flex: none; width: .07em; height: .98em; margin: 0 .1em 0 .2em; background: var(--brass); rotate: 22deg; align-self: center; translate: 0 .06em; border-radius: 1px; }
+.bass { color: var(--brass); font-size: .74em; position: relative; top: .16em; }
+.near .slash { background: currentColor; }
+.near .bass { color: inherit; }

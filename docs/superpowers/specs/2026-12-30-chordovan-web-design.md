@@ -34,7 +34,7 @@ Colours and type are the panel's. The felt fills the page; the chart is the one 
 
 ## Motion
 
-Chords, playhead and keyboard actions never animate. Buttons answer a press (scale .97, 120 ms). The song's screen rises 8 px and fades in, 240 ms, once per song. The FFT picture is uncovered by a scaled cover, never by layout. Loop handles follow the pointer exactly and settle on the nearest bar with a spring. Reduced motion keeps fades only.
+Chords, playhead and keyboard actions never animate. Buttons answer a press (scale .97, 120 ms). The song's screen rises 8 px and fades in, 240 ms, once per song. The FFT picture is uncovered by a scaled cover, never by layout. Loop handles follow the pointer exactly and rest on the nearest bar line. Reduced motion keeps fades only.
 
 ## Kept in the browser
 

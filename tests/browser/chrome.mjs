@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const TYPES = { '.html': 'text/html', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.js': 'text/javascript', '.css': 'text/css' };
+const TYPES = { '.html': 'text/html', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.css': 'text/css' };
 
 /** Unless `whole`, scripts may not load the sound, as on sites that keep it to themselves: the extension then follows live. */
-export function serve(folder, { whole = false } = {}) {
+export function serve(folder, { whole = false, port = 0 } = {}) {
   const server = createServer((q, a) => {
     const file = join(folder, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/^\/$/, '/index.html'));
     if (!file.startsWith(folder) || !existsSync(file)) { a.writeHead(404).end(); return; }
@@ -18,7 +18,7 @@ export function serve(folder, { whole = false } = {}) {
     a.writeHead(range ? 206 : 200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'accept-ranges': 'bytes', 'content-length': to - from + 1, ...(range && { 'content-range': `bytes ${from}-${to}/${size}` }) });
     createReadStream(file, { start: from, end: to }).pipe(a);
   });
-  return new Promise((r) => server.listen(0, '127.0.0.1', () => r({ url: `http://127.0.0.1:${server.address().port}/`, close: () => server.close() })));
+  return new Promise((r) => server.listen(port, '127.0.0.1', () => r({ url: `http://127.0.0.1:${server.address().port}/`, close: () => server.close() })));
 }
 
 export async function launch(dist, args = [], headless = true) {
