@@ -55,6 +55,26 @@ test('a third clearly heard under a louder root is the bass, and a trace of it i
   const g = groove(Array(24).fill({ beats: 4 }), 120), names = async (third: number) => (await read(g, g.audio, undefined, undefined, third)).song.chords.filter((c) => c.label).map((c) => formatChord(c.label, null)).slice(0, 4);
   expect(await names(0.4)).toEqual(['C', 'F/A', 'G', 'Am']); expect(await names(0.1)).toEqual(['C', 'F', 'G', 'Am']);
 });
+test('the song is there after the first look, and the second, at half speed, adds a chord of one beat', async () => {
+  const g = groove(Array(24).fill({ beats: 4 }), 120), frames = Math.floor(g.audio.length / 512), first = new Knows(g.downbeats, g.audio.length / SR, () => false);
+  let looks = -1, early: string[] = [];                                   // -1 until the first look is over
+  const names = (chords: { startSec: number; label: Parameters<typeof formatChord>[0] }[]) => chords.filter((c) => c.label && c.startSec > g.downbeats[8] - 0.1 && c.startSec < g.downbeats[12] - 0.1).map((c) => formatChord(c.label, null));
+  const model: ChordModel = { run: async (cqt, n) => {
+    if (looks < 0) return first.run(cqt, n);
+    const from = Math.min(looks++ * (431 - 104), Math.max(0, frames * 2 - 431)), out = { frames: n, ...Object.fromEntries(Object.entries(HEADS).map(([h, w]) => [h, new Float32Array(n * w).fill(0.05 / (w - 1))])) } as unknown as ModelFrames;
+    for (let f = 0; f < n; f++) {
+      const t = ((from + f) / 2) * 512 / SR, bar = Math.max(0, g.downbeats.findLastIndex((d) => d <= t)), [triad, bass] = bar % 4 === 1 && t > g.downbeats[bar] + 1.5 ? [8, 7] : PROGRESSION[bar % 4];
+      out.triad[f * 73 + triad] = 0.95; out.bass[f * 13 + bass + 1] = 0.95; for (const h of ['seventh', 'ninth', 'eleventh', 'thirteenth'] as const) out[h][f * HEADS[h]] = 0.95;
+    }
+    return out;
+  } };
+  const C = PROGRESSION[2]; PROGRESSION[2] = [10, 9];                     // C F A Am: the G is not next to another G
+  try {
+    const song = await readSong(model, g.audio, undefined, (s) => { early = names(s.chords); looks = 0; });
+    expect(early).toEqual(['C', 'F', 'A', 'Am']); expect(names(song.chords)).toEqual(['C', 'F', 'G', 'A', 'Am']);
+    expect(song.chords.find((c) => c.startSec > g.downbeats[9] + 1)!.startSec).toBeCloseTo(g.downbeats[9] + 1.5, 1);
+  } finally { PROGRESSION[2] = C; }
+});
 test('every moment of the song has its fingerprint, so that it is recognised elsewhere', async () => {
   const g = groove(Array(12).fill({ beats: 4 }), 120), { song } = await read(g); expect(song.prints.length).toBeGreaterThan(((g.audio.length / SR) - 0.6) * (22050 / 1024));
 });

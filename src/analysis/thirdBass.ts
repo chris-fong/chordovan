@@ -7,7 +7,7 @@ import type { Twin } from './repeats.ts';
  */
 const BEHIND = -1.25;
 /** From this many beats on, the last beat does not count: there the bass is often on its way to the next chord. */
-const WALKS_FROM = 3;
+const WALKS_FROM = 2;
 
 export interface HeardBass { /** 13 a frame: none, then C to B. */ bass: Float32Array; /** The beats as frames. */ spans: [from: number, to: number][]; twins: Twin[][] }
 

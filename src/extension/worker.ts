@@ -4,7 +4,7 @@ import { Resampler } from '../analysis/resample.ts';
 import { AdaptiveModel, AveragedModel } from '../model/models.ts';
 import { Learner } from '../songs/learner.ts';
 import { readSong } from '../songs/readSong.ts';
-import { MAP_VERSION, type SongMap } from '../songs/songMap.ts';
+import { MAP_VERSION, type Piece, type SongMap } from '../songs/songMap.ts';
 import { songStore } from '../songs/store.ts';
 import { type NetPort, RemoteNet } from '../model/remoteNet.ts';
 import type { Fault, News, WholeSong } from './messages.ts';
@@ -31,16 +31,19 @@ let resampler = new Resampler(48000, CQT_SR), rate = 48000, epoch = 0, fresh = 0
 
 const tell = (m: AboutSong): void => postMessage(m), bare = ({ prints: _, ...song }: SongMap['pieces'][number]): WholeSong => song;
 let wanted = '';
-/** Reads a song from end to end. A song asked for later takes its place. */
+/**
+ * Reads a song from end to end. It is shown after the first look and again, corrected, after the second; only then is it
+ * saved. A song asked for later takes its place.
+ */
 async function readWhole(key: string, title: string, x: Float32Array): Promise<void> {
   wanted = key;
   class Replaced extends Error {}
-  const share = (s: number): void => { if (wanted !== key) throw new Replaced(); tell({ type: 'share', key, share: s }); };
-  const attempt = (m: typeof full | (typeof nets)[0]) => readSong(m, x, share);
+  let first: Piece | null = null;
+  const share = (s: number): void => { if (wanted !== key) throw new Replaced(); if (!first) tell({ type: 'share', key, share: s }); }, show = (p: Piece): void => tell({ type: 'song', key, song: bare(p) });
   try {
-    const piece = await attempt(full).catch((e) => { if (e instanceof Replaced) throw e; console.error('chords:', e); return attempt(nets[0]); });
+    const piece = await readSong(full, x, share, (p) => { first = p; show(p); }).catch((e) => { if (e instanceof Replaced) throw e; console.error('chords:', e); return first ?? readSong(nets[0], x, share); });
     learner.add({ id: crypto.randomUUID(), key, version: MAP_VERSION, title, heardAt: Date.now(), pieces: [piece] });
-    tell({ type: 'song', key, song: bare(piece) });
+    if (piece !== first) show(piece);
   } catch (e) { if (e instanceof Replaced) return; console.error('song:', e); tell({ type: 'song', key, song: null }); }
 }
 

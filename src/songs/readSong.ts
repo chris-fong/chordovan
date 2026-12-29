@@ -1,6 +1,6 @@
 import { scoreFrames, STATES } from '../analysis/chordSpace.ts';
 import { ChromaStream } from '../analysis/chroma.ts';
-import { CQT_HOP, CQT_SR, StreamingCqt } from '../analysis/cqt.ts';
+import { CQT_BINS, CQT_HOP, CQT_SR, StreamingCqt } from '../analysis/cqt.ts';
 import { changeCosts, decodeChords, splitState } from '../analysis/decode.ts';
 import { type ChordEvent, SILENCE_DB } from '../analysis/engine.ts';
 import { extend, type Heard, hear, nothing, triadOf } from '../analysis/extensions.ts';
@@ -11,11 +11,13 @@ import { quantize } from '../analysis/quantize.ts';
 import { blend, findTwins, type Twin } from '../analysis/repeats.ts';
 import { type BeatInBar, RhythmTracker } from '../analysis/rhythm.ts';
 import { settleBass } from '../analysis/settleBass.ts';
+import { type Look, trustSlow } from '../analysis/slowLook.ts';
 import { renameByBass } from '../analysis/slash.ts';
 import { thirdInBass } from '../analysis/thirdBass.ts';
 import { TuningEstimator } from '../analysis/tuning.ts';
 import type { ChordLabel } from '../analysis/types.ts';
 import { type ChordModel, HEADS, type ModelFrames } from '../model/models.ts';
+import { listenSlowly } from './listenSlowly.ts';
 import { type Piece, readingsOf } from './songMap.ts';
 
 /** How much the model looks at in one go, how far apart the looks are, and what it needs to know of the sound after a chord. */
@@ -31,8 +33,11 @@ interface Sound { t: number; chroma: Float32Array; quiet: boolean }
  * Reads a whole song at once, far faster than it plays. Beats and tuning come first, then what the model hears, then the
  * chords. Where a verse or chorus returns, its rounds correct one another. Bars, key and time signature come last, judged by
  * everything. `x` is mono sound at 22.05 kHz. `on` hears how far it is, 0 to 1.
+ *
+ * With `early` the song is ready to be shown when that is called; then everything is heard once more at half speed, where
+ * short chords come out better, and what is returned is the corrected song. `on` keeps being called, always with 1.
  */
-export async function readSong(model: ChordModel, x: Float32Array, on: (share: number) => void = () => {}): Promise<Piece> {
+export async function readSong(model: ChordModel, x: Float32Array, on: (share: number) => void = () => {}, early?: (first: Piece) => void): Promise<Piece> {
   const length = x.length / CQT_SR, frames = Math.floor(x.length / CQT_HOP), rhythm = new RhythmTracker(CQT_SR, length + 10), tuning = new TuningEstimator();
   // sound: beats, tuning, pitches, fingerprints
   const first = new ChromaStream(CQT_SR), steady = new SteadyPeaks();
@@ -46,8 +51,9 @@ export async function readSong(model: ChordModel, x: Float32Array, on: (share: n
   const cents = tuning.cents ?? 0, cqt = new StreamingCqt(cents, WINDOW_S + 1), chroma = new ChromaStream(CQT_SR, cents), printer = new Printer(CQT_SR, chroma.fftSize), prints: number[] = [], sounds: Sound[] = [];
 
   // what the model hears, look after look; a little silence at the end lets the last chord settle
-  const heard = { frames, ...Object.fromEntries(Object.entries(HEADS).map(([h, w]) => [h, new Float32Array(frames * w)])) } as unknown as ModelFrames, heads = Object.keys(HEADS) as (keyof typeof HEADS)[];
+  let heard = { frames, ...Object.fromEntries(Object.entries(HEADS).map(([h, w]) => [h, new Float32Array(frames * w)])) } as unknown as ModelFrames, heads = Object.keys(HEADS) as (keyof typeof HEADS)[];
   const all = new Float32Array(x.length + Math.ceil(2 * AHEAD_S * CQT_SR)); all.set(x);
+  const rows = early ? new Float32Array(frames * CQT_BINS) : null;                 // kept for the second look
   const step = Math.floor(LOOK_EVERY_S * CQT_SR), most = Math.ceil((WINDOW_S * CQT_SR) / CQT_HOP);
   for (let at = 0, done = 0; at < all.length; at += step) {
     const part = all.subarray(at, at + step);
@@ -55,44 +61,69 @@ export async function readSong(model: ChordModel, x: Float32Array, on: (share: n
     for (const f of chroma.push(part)) { prints.push(printer.push(f.mag, f.levelDb)); sounds.push({ t: f.t, chroma: f.chromaLin, quiet: f.levelDb < SILENCE_DB }); }
     const w = cqt.window(most), m = await model.run(w.data, w.frames), to = at + step >= all.length ? frames : Math.min(frames, Math.floor((at + step - AHEAD_S * CQT_SR) / CQT_HOP));
     for (const h of heads) heard[h].set(m[h].subarray(Math.max(done, w.firstFrame) * HEADS[h] - w.firstFrame * HEADS[h], (to - w.firstFrame) * HEADS[h]), Math.max(done, w.firstFrame) * HEADS[h]);
+    rows?.set(w.data.subarray((Math.max(done, w.firstFrame) - w.firstFrame) * CQT_BINS, (to - w.firstFrame) * CQT_BINS), Math.max(done, w.firstFrame) * CQT_BINS);
     done = to;
     on(FIRST_PART + (0.95 - FIRST_PART) * Math.min(1, (at + step) / all.length)); await rest();
   }
 
-  const scores = scoreFrames(heard), basses = new Float32Array(frames * 12), times = Float64Array.from({ length: frames }, (_, f) => secondsOf(f)), k = STATES.length;
-  for (let f = 0, s = 0; f < frames; f++) {
-    while (s + 1 < sounds.length && Math.abs(sounds[s + 1].t - times[f]) <= Math.abs(sounds[s].t - times[f])) s++;
-    if (sounds[s]?.quiet) { scores.fill(-50, f * k, (f + 1) * k); scores[f * k] = 0; }
-    for (let b = 0; b < 12; b++) basses[f * 12 + b] = Math.log(heard.bass[f * 13 + 1 + b] + 1e-3);
-  }
+  const times = Float64Array.from({ length: frames }, (_, f) => secondsOf(f)), k = STATES.length, quiet = new Uint8Array(frames);
+  for (let f = 0, s = 0; f < frames; f++) { while (s + 1 < sounds.length && Math.abs(sounds[s + 1].t - times[f]) <= Math.abs(sounds[s].t - times[f])) s++; quiet[f] = +!!sounds[s]?.quiet; }
+  const { scores, basses } = logs(heard, quiet);
   // a first reading, good enough for the bars; then again with every round of a verse or chorus put together
   const beats = rhythm.beats, spans = beats.map((t, i): [number, number] => [frameOf(t), Math.min(frames, frameOf(beats[i + 1] ?? t + (t - (beats[i - 1] ?? t - 0.5))))]), costs = changeCosts(times, beats);
   const alone = decodeChords(scores, basses, costs);
   for (const p of runs(alone)) if (p.state) rhythm.noteChordChange(secondsOf(p.from), 1);
   rhythm.update(true);
-  const bars = rhythm.beatsFrom(0), twins = findTwins(spans, heard, usual(bars)), path = twins.some((t) => t.length) ? decodeChords(blend(scores, k, spans, twins), blend(basses, 12, spans, twins), costs) : alone;
+  const bars = rhythm.beatsFrom(0), twins = findTwins(spans, heard, usual(bars)), together = (l: { scores: Float32Array; basses: Float32Array }): Look => { const all = { scores: blend(l.scores, k, spans, twins), basses: blend(l.basses, 12, spans, twins) }; return { ...all, path: decodeChords(all.scores, all.basses, costs) }; };
+  const look = together({ scores, basses });
+  if (!early) { on(1); return written(look.path); }
+  early(written(look.path)); on(1); await rest();
 
-  const plain = triads(path);
-  const settled = settleBass(plain, Infinity).filter((c) => c.startSec < length), named = settled.map((c, i) => ({ ...c, label: c.label && full(c.label, c.startSec, settled[i + 1]?.startSec ?? length, { heard, sounds, spans, twins }) }));
-  const chords = quantize(named, bars).filter((c, i, l) => JSON.stringify(c.label) !== JSON.stringify(l[i - 1]?.label ?? 0)).map(({ startSec, label }) => ({ startSec, label }));
-
-  const keys = new KeyTracker(length + 10);
-  for (let t = 0, s = 0; t < length; t += KEY_STEP_S) {
-    const pitches = new Float32Array(12);
-    for (; s < sounds.length && sounds[s].t < t + KEY_STEP_S; s++) if (!sounds[s].quiet) for (let i = 0; i < 12; i++) pitches[i] += sounds[s].chroma[i];
-    const top = Math.max(...pitches) || 1; keys.push(chords.findLast((c) => c.startSec < t + KEY_STEP_S)?.label ?? null, KEY_STEP_S, pitches.map((v) => (v / top) * KEY_STEP_S), t);
-  }
-  const shown = bars.filter((b) => b.t < length), readings = readingsOf({ beatsFrom: (sec) => rhythm.beatsFrom(sec), readingAt: (sec) => ({ key: keys.at(sec), ...rhythm.readingAt(sec) }) }, 0, length).map((r) => ({ ...r }));
-  // a new key starts with a bar: move the change to the nearest beat 1
-  for (let i = 1; i < readings.length; i++) {
-    const r = readings[i], was = readings[i - 1]; if (JSON.stringify(r.key) === JSON.stringify(was.key) || r.bpm !== was.bpm || r.meter !== was.meter) continue;
-    const near = shown.filter((b) => b.at === 0 && Math.abs(b.t - r.t) < KEY_NEAR_S).sort((a, b) => Math.abs(a.t - r.t) - Math.abs(b.t - r.t))[0];
-    if (near && near.t > was.t && near.t < (readings[i + 1]?.t ?? length)) r.t = near.t;
-  }
-  // before the first beat and the first sure key, what the song turns out to be in
-  for (const part of ['key', 'bpm', 'meter'] as const) { const v = readings.find((r) => r[part] !== null)?.[part] ?? null; for (const r of readings) { if (r[part] !== null) break; Object.assign(r, { [part]: v }); } }
+  // the second look, at half speed, corrects the first where it can be trusted
+  const slowly = await listenSlowly(model, rows!, frames, () => { on(1); return rest(); }), slow = together(logs(slowly, quiet)), better = trustSlow(spans, look, slow);
+  heard = { ...heard }; for (const h of heads) heard[h] = heard[h].slice();
+  better.forEach((yes, i) => {
+    if (!yes) return;
+    const [a, z] = spans[i];
+    look.scores.set(slow.scores.subarray(a * k, z * k), a * k); look.basses.set(slow.basses.subarray(a * 12, z * 12), a * 12);
+    for (const h of heads) heard[h].set(slowly[h].subarray(a * HEADS[h], z * HEADS[h]), a * HEADS[h]);
+  });
   on(1);
-  return { from: 0, to: length, prints: Uint32Array.from(prints), chords, beats: shown, readings };
+  return written(decodeChords(look.scores, look.basses, costs));
+
+  /** The song as it is shown, from the path through its chords. */
+  function written(path: Int32Array): Piece {
+    const plain = triads(path);
+    const settled = settleBass(plain, Infinity).filter((c) => c.startSec < length), named = settled.map((c, i) => ({ ...c, label: c.label && full(c.label, c.startSec, settled[i + 1]?.startSec ?? length, { heard, sounds, spans, twins }) }));
+    const chords = quantize(named, bars).filter((c, i, l) => JSON.stringify(c.label) !== JSON.stringify(l[i - 1]?.label ?? 0)).map(({ startSec, label }) => ({ startSec, label }));
+
+    const keys = new KeyTracker(length + 10);
+    for (let t = 0, s = 0; t < length; t += KEY_STEP_S) {
+      const pitches = new Float32Array(12);
+      for (; s < sounds.length && sounds[s].t < t + KEY_STEP_S; s++) if (!sounds[s].quiet) for (let i = 0; i < 12; i++) pitches[i] += sounds[s].chroma[i];
+      const top = Math.max(...pitches) || 1; keys.push(chords.findLast((c) => c.startSec < t + KEY_STEP_S)?.label ?? null, KEY_STEP_S, pitches.map((v) => (v / top) * KEY_STEP_S), t);
+    }
+    const shown = bars.filter((b) => b.t < length), readings = readingsOf({ beatsFrom: (sec) => rhythm.beatsFrom(sec), readingAt: (sec) => ({ key: keys.at(sec), ...rhythm.readingAt(sec) }) }, 0, length).map((r) => ({ ...r }));
+    // a new key starts with a bar: move the change to the nearest beat 1
+    for (let i = 1; i < readings.length; i++) {
+      const r = readings[i], was = readings[i - 1]; if (JSON.stringify(r.key) === JSON.stringify(was.key) || r.bpm !== was.bpm || r.meter !== was.meter) continue;
+      const near = shown.filter((b) => b.at === 0 && Math.abs(b.t - r.t) < KEY_NEAR_S).sort((a, b) => Math.abs(a.t - r.t) - Math.abs(b.t - r.t))[0];
+      if (near && near.t > was.t && near.t < (readings[i + 1]?.t ?? length)) r.t = near.t;
+    }
+    // before the first beat and the first sure key, what the song turns out to be in
+    for (const part of ['key', 'bpm', 'meter'] as const) { const v = readings.find((r) => r[part] !== null)?.[part] ?? null; for (const r of readings) { if (r[part] !== null) break; Object.assign(r, { [part]: v }); } }
+    return { from: 0, to: length, prints: Uint32Array.from(prints), chords, beats: shown, readings };
+  }
+}
+
+/** Log scores of what the model heard. Silence has no chord. */
+function logs(heard: ModelFrames, quiet: Uint8Array): { scores: Float32Array; basses: Float32Array } {
+  const scores = scoreFrames(heard), basses = new Float32Array(heard.frames * 12), k = STATES.length;
+  for (let f = 0; f < heard.frames; f++) {
+    if (quiet[f]) { scores.fill(-50, f * k, (f + 1) * k); scores[f * k] = 0; }
+    for (let b = 0; b < 12; b++) basses[f * 12 + b] = Math.log(heard.bass[f * 13 + 1 + b] + 1e-3);
+  }
+  return { scores, basses };
 }
 
 /** Stretches of one state. */

@@ -23,6 +23,9 @@ try {
   check('then it goes on from where it was', s.status === 'playing' && !s.paused && Math.abs(s.t - 60.4) < 1.5, JSON.stringify(s));
   await sleep(300); s = await state(); check('everything is there from the first sound', !!s.key && !!s.bpm && !!s.meter && !!s.now && !!s.next && !!s.after, JSON.stringify(s));
   check('nothing holds the sound back: the tab is not captured', !(await at('0')) && (await chrome.evaluate((await chrome.worker()).session, 'chrome.tabCapture.getCapturedTabs().then((t) => t.filter((q) => q.status === "active").length)')) === 0);
+  // it is shown after the first look; the second corrects it in place, and nobody has to wait for it
+  const all = `[...${PANEL}.querySelectorAll('.row .chord')].map((e) => e.getAttribute('aria-label')).join(' ')`, once = await at(all), other = []; let twice = once; const t2 = Date.now(); while (twice === once && Date.now() - t2 < 60_000) { await sleep(100); const q = await state(); if (q.status !== 'playing' || !q.now) other.push(q.status); twice = await at(all); }
+  check('a few seconds later the second look corrects it, while the song plays on', twice !== once && other.length === 0, `${((Date.now() - t2) / 1000).toFixed(1)} s later, ${once.split(' ').length} chords, then ${twice.split(' ').length}`);
   const facts = []; for (const t of [0, 30, 90, 150, 200, 215]) { await at(`a.currentTime = ${t}`); await sleep(250); const q = await state(); facts.push(`${t} s: ${q.key} ${q.bpm} ${q.meter} ${q.now}`); if (q.status !== 'playing') check(`playing right after a skip to ${t}`, false, q.status); } console.log(facts.join('\n'));
   // metronome: each click has to be heard on a beat of the song, 0.375 s apart at 160, the first of each bar higher
   const audio = await chrome.audioPage(), sounded = () => chrome.evaluate(audio.session, '__clicks.filter((c) => c.on && c.wall < Date.now())');
