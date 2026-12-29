@@ -40,6 +40,9 @@ try {
   await at(`(a.pause(), [...${PANEL}.querySelectorAll('.view button')][1].click(), 1)`); await sleep(200); const cell = await at(`(() => { const c = ${PANEL}.querySelector('.chart').getBoundingClientRect(), e = [...${PANEL}.querySelectorAll('.beat')].filter((b) => { const r = b.getBoundingClientRect(); return r.top >= c.top && r.bottom <= c.bottom + 1; })[6]; self.__cell = e; return +e.dataset.sec; })()`); await press('self.__cell'); await sleep(200); const still = await state();
   check('a beat in the chart too, and a paused song stays paused', still.paused && Math.abs(still.t - cell) < 0.05, `${cell.toFixed(2)} ${still.t}`); check('the chart holds the whole song', (await at(`${PANEL}.querySelectorAll('.measure').length`)) > 140);
   await at(`([...${PANEL}.querySelectorAll('.view button')][0].click(), 1)`);
+  // the player rounds its position, often to just before the chord that was asked for
+  await at('(a.pause(), a.currentTime = 60, 1)'); await sleep(300); const wrong = []; for (let i = 0; i < 12; i++) { const to = await at(`${PANEL}.querySelector('.now').nextSibling.getAttribute('aria-label')`); await press(`${PANEL}.querySelector('.now').nextSibling`); await sleep(150); const on = await at(`${PANEL}.querySelector('.now').getAttribute('aria-label')`); if (on !== to) wrong.push(`${to} shows ${on}`); }
+  check('while paused, the chord that was clicked is the one that shows', wrong.length === 0, `${wrong.length} of 12 wrong ${wrong.join(', ')}`);
   // the settings: numbers, detail, and a bar counted in
   const row = (name) => `[...${PANEL}.querySelectorAll('.setting')].find((e) => e.textContent.startsWith('${name}'))`;
   await at('(a.pause(), a.currentTime = 215, 1)'); await sleep(300); const plain = (await state()).now; await at(`(${row('Detailed')}.click(), 1)`); await sleep(100); const rich = (await state()).now; await at(`(${row('Number')}.click(), 1)`); await sleep(100); const numbered = (await state()).now;

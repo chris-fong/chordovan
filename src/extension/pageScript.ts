@@ -19,6 +19,8 @@ const BEHIND_S = 40, AHEAD_S = 40;
 const PLAN_MS = 25, PLAN_S = 0.6, PLAN_HIDDEN_S = 2.5;
 /** A moment to get ready before the first click, and how long the player takes from being told to play until it sounds. */
 const READY_MS = 200, STARTS_MS = 60, COUNTED_MS = 1500;
+/** A player rounds its place in the song, so one sent to a chord's start may say it is just before it. */
+const ROUNDED_S = 0.001;
 const site = SITES.find(([r]) => r.test(location.hostname))?.[1] ?? location.hostname, REPLACED = 'chord-panel-replaced';
 
 async function run(): Promise<void> {
@@ -126,7 +128,7 @@ async function run(): Promise<void> {
   /** Everything is known: only the player's place in the song changes. */
   const drawWhole = (song: WholeSong): void => {
     const all = (chords: ChordView[]): Measure<ChordView>[] => { if (bars?.chords !== chords) bars = { chords, measures: layoutChart(song.beats, chords, -1, song.to, true) }; return bars.measures; };
-    const sec = (following.media?.currentTime ?? 0) - late, said = song.readings.findLast((r) => r.t <= Math.max(sec, song.from)), m = said?.meter ?? null, near = song.beats.filter((b) => b.t > sec - BEHIND_S && b.t < sec + AHEAD_S);
+    const sec = (following.media?.currentTime ?? 0) - late + ROUNDED_S, said = song.readings.findLast((r) => r.t <= Math.max(sec, song.from)), m = said?.meter ?? null, near = song.beats.filter((b) => b.t > sec - BEHIND_S && b.t < sec + AHEAD_S);
     timeline.hearKey(said?.key ?? null);
     const chords = timeline.chords, key = timeline.key;
     shown.draw({
