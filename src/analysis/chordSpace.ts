@@ -6,7 +6,7 @@ interface Recipe { triad: (typeof TRIADS)[number]; seventh?: number; ninth?: num
 const MAJ7 = 1, FLAT7 = 2, DOUBLE_FLAT7 = 3, NINTH = 1, SHARP9 = 2, FLAT9 = 3, ADDED = 1;
 
 /** Chord types that are only told apart once the whole chord has been heard: see extensions.ts and refineFlatFive. */
-type Later = '7b5' | 'm6' | 'm11' | 'madd9' | 'mmaj7' | '69' | '9sus4' | 'maj7#5' | 'maj7#11' | '7#11' | '7b13';
+type Later = '7b5' | 'm6' | 'm11' | 'madd9' | 'mmaj7' | '69' | '9sus4' | 'maj7#5' | 'maj7#11' | '7#11' | '7b13' | 'm7sus4';
 /** Which model outputs make up each chord type. Parts not named must be absent. */
 export const RECIPES: Record<Exclude<Quality, Later>, Recipe> = {
   maj: { triad: 'maj' }, min: { triad: 'min' }, sus2: { triad: 'sus2' }, sus4: { triad: 'sus4' }, dim: { triad: 'dim' }, aug: { triad: 'aug' },

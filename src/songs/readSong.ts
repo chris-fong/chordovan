@@ -6,6 +6,7 @@ import { type ChordEvent, SILENCE_DB } from '../analysis/engine.ts';
 import { extend, type Heard, hear, nothing, triadOf } from '../analysis/extensions.ts';
 import { Printer } from '../analysis/fingerprint.ts';
 import { KeyTracker } from '../analysis/keyTracker.ts';
+import { simple } from '../analysis/names.ts';
 import { findPeaks, SteadyPeaks } from '../analysis/peaks.ts';
 import { quantize } from '../analysis/quantize.ts';
 import { blend, findTwins, type Twin } from '../analysis/repeats.ts';
@@ -104,14 +105,15 @@ export async function readSong(model: ChordModel, x: Float32Array, on: (share: n
         // the bass may move under a chord that stays: E, E/D; or B7, B7/D sharp when Em comes next
         const a = frameOf(c.startSec), z = frameOf(next?.startSec ?? length), up = next?.label?.root === (l.root + 5) % 12 ? leadsUp(l.root, a, z, under) : null;
         const top = up === null ? climbs(l.root, a, z, under) : null, down = up === null && top === null ? stepsDown(l.root, a, z, under) : null;
-        if (top !== null) return [c, { ...c, startSec: secondsOf(top), label: { root: l.root, quality: 'maj' as const, bass: (l.root + 4) % 12 } }];
+        // E, F#m7(sus4), E/G#: over the second the notes of E are the seventh, the fourth and the fifth of that chord, and it has no third
+        if (top !== null) return [c, { ...c, startSec: secondsOf(top.second), label: { root: (l.root + 2) % 12, quality: 'm7sus4' as const, bass: (l.root + 2) % 12 } }, { ...c, startSec: secondsOf(top.last), label: top.third ? { root: l.root, quality: 'maj' as const, bass: (l.root + 4) % 12 } : l }];
         if (up !== null) return [c, { ...c, startSec: secondsOf(up), label: { ...l, bass: (l.root + 4) % 12 } }];
         return down === null ? [c] : [c, { ...c, startSec: secondsOf(down), label: { root: l.root, quality: 'maj' as const, bass: (l.root + 10) % 12 } }];
       })
       .flatMap((c, i, l) => {
         // D, Dm, A: the chord turns minor on its way home. A, A11, D: it leans on the next one
         const next = l[i + 1]?.label;
-        if (!c.label || !next || c.label.bass !== c.label.root || triadOf(c.label.quality) !== 'maj' || ![5, 7].includes((next.root - c.label.root + 12) % 12)) return [c];
+        if (!c.label || !next || c.label.bass !== c.label.root || simple(c.label.quality) !== 'maj' || ![5, 7].includes((next.root - c.label.root + 12) % 12)) return [c];
         const own = beats.flatMap((t, k) => { const z = beats[k + 1] ?? length; return Math.min(z, l[i + 1].startSec) - Math.max(t, c.startSec) > (z - t) / 2 ? [k] : []; });
         const at = own.map((k): [number, number] => [beats[k], beats[k + 1] ?? length]);
         if (next.root === (c.label.root + 5) % 12) { const eleventh = turnsEleventh(x, 0, c.label.root, at, cents); return eleventh === null ? [c] : [c, { ...c, startSec: at[eleventh][0], label: { root: c.label.root, quality: '11' as const, bass: c.label.root } }]; }

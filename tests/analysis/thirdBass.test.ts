@@ -46,11 +46,12 @@ describe('leadsUp', () => {
 describe('climbs', () => {
   const F_SHARP = 6;
   /** For every beat, how many dB F sharp and G sharp are louder than E, and the model's hint of G sharp. */
-  const climb = (beats: [second: number, third: number, hint: number][]): number | null => {
+  const climb = (beats: [second: number, third: number, hint: number][]) => {
     const s = song(beats.map(([, , h]) => [0.6, h]));
     return climbs(E, 0, beats.length * FRAMES, { ...s, louder: (a, _b, from) => { const b = beats[Math.round(from / FRAMES)]; return a === F_SHARP ? b[0] : a === G_SHARP ? b[1] : -20; } });
   };
-  it('finds the third at the top of root, second, third', () => { expect(climb([[-14, -17, 0.01], [11, 6, 0.02], [4, 22, 0.19]])).toBe(2 * FRAMES); });
+  it('finds root, second and third, one a beat', () => { expect(climb([[-14, -17, 0.01], [11, 6, 0.02], [4, 22, 0.19]])).toEqual({ second: FRAMES, last: 2 * FRAMES, third: true }); });
+  it('leaves the last beat its name where the third is less sure', () => { expect(climb([[-14, -17, 0.01], [11, 6, 0.02], [-8, 7, 0.06]])?.third).toBe(false); expect(climb([[-14, -17, 0.01], [11, 6, 0.02], [4, 9, 0.001]])?.third).toBe(false); });
   it('not where the chord was held before', () => { expect(climb([[-14, -17, 0.01], [-3, 4, 0.02], [4, 22, 0.19]])).toBeNull(); expect(climb([[-14, -17, 0.01], [-14, -17, 0.01], [11, 6, 0.02], [4, 22, 0.19]])).toBeNull(); });
-  it('nor where the third is not clearly there', () => { expect(climb([[-14, -17, 0.01], [11, 6, 0.02], [4, 3, 0.19]])).toBeNull(); expect(climb([[-14, -17, 0.01], [11, 6, 0.02], [4, 9, 0.001]])).toBeNull(); });
+  it('nor where the bass goes back to the root', () => { expect(climb([[-14, -17, 0.01], [11, 6, 0.02], [-9, -12, 0.01]])).toBeNull(); });
 });

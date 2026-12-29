@@ -42,7 +42,7 @@ function spellBass(root: string, rootPc: number, bass: number, quality: Quality)
   return Math.abs(shift) > 1 ? PLAIN[bass] : LETTERS[letter] + (shift > 0 ? '#' : shift < 0 ? 'b' : '');
 }
 
-const WRITTEN: Partial<Record<Quality, string>> = { maj: '', min: 'm', mmaj7: 'm(maj7)', '69': '6/9' };
+const WRITTEN: Partial<Record<Quality, string>> = { maj: '', min: 'm', mmaj7: 'm(maj7)', m7sus4: 'm7(sus4)', '69': '6/9' };
 const suffix = (q: Quality): string => WRITTEN[q] ?? q;
 
 /**
@@ -61,7 +61,7 @@ function spell(c: ChordLabel, key: Key | null): ChordParts {
 }
 
 /** The plain triad under a chord: Dmaj9 is D, Em7 is Em. Suspended, diminished and augmented chords keep their name. */
-export const simple = (q: Quality): Quality => (/^(dim|m7b5)/.test(q) ? 'dim' : /aug|#5/.test(q) ? 'aug' : /sus4/.test(q) ? 'sus4' : q === 'sus2' ? 'sus2' : /^m(?!aj)/.test(q) ? 'min' : 'maj');
+export const simple = (q: Quality): Quality => (/^(dim|m7b5)/.test(q) ? 'dim' : /aug|#5/.test(q) ? 'aug' : /^m(?!aj)/.test(q) ? 'min' : /sus4/.test(q) ? 'sus4' : q === 'sus2' ? 'sus2' : 'maj');
 
 /** The same chord as a number: 1 on the home note of the key, or of its relative major in a minor key, as hymn books count. */
 export function numberParts(c: ChordLabel, key: Key): ChordParts {
