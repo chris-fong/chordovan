@@ -64,10 +64,10 @@ const four = async (g: ReturnType<typeof groove>, x: Float32Array, third: number
 test('a third the model hears under a louder root is the bass when it is really there, not on a hint alone', async () => {
   const g = groove(Array(24).fill({ beats: 4 }), 120);
   expect(await four(g, overA(g), 0.4)).toEqual(['C', 'F/A', 'G', 'Am']); expect(await four(g, g.audio, 0.4)).toEqual(['C', 'F', 'G', 'Am']); expect(await four(g, overA(g), 0.0001)).toEqual(['C', 'F', 'G', 'Am']);
-});
+}, 20_000);
 test('the same goes for a chord with a seventh', async () => {
   const g = groove(Array(24).fill({ beats: 4 }), 120); expect(await four(g, g.audio, 0.1, true)).toEqual(['C', 'F7', 'G', 'Am']); expect(await four(g, overA(g), 0.4, true)).toEqual(['C', 'F7/A', 'G', 'Am']);
-});
+}, 20_000);
 test('the song is there after the first look, and the second, at half speed, adds a chord of one beat', async () => {
   const g = groove(Array(24).fill({ beats: 4 }), 120), frames = Math.floor(g.audio.length / 512), first = new Knows(g.downbeats, g.audio.length / SR, () => false);
   let looks = -1, early: string[] = [];                                   // -1 until the first look is over

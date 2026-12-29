@@ -14,7 +14,7 @@ function withSigns<E extends HTMLElement>(e: E, text: string): E {
 /** Root and minor sign at full size, the rest raised. */
 export function chordNodes(p: ChordParts, cut: 'drawn' | 'typed'): HTMLElement[] {
   const minor = /^m(?!aj)/.test(p.quality), rest = minor ? p.quality.slice(1) : p.quality, out = [withSigns(el('span'), p.root + (minor ? 'm' : ''))];
-  if (rest) out.push(withSigns(el('sup'), rest));
+  if (rest) out.push(withSigns(el('sup', rest === '+' ? 'plus' : ''), rest));
   if (p.bass) out.push(cut === 'drawn' ? el('span', 'slash') : el('span', 'cut', '/'), withSigns(el('span', 'bass'), p.bass));
   return out;
 }

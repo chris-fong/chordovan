@@ -36,7 +36,7 @@ test('parts for drawing use real accidentals', () =>
 test('parts without a slash have no bass', () =>
   expect(chordParts({ root: 0, quality: 'add9', bass: 0 }, null)).toEqual({ root: 'C', quality: 'add9', bass: null }));
 
-test.each<[Quality, string]>([['m7sus4', 'Cm7(sus4)'], ['m11', 'Cm11'], ['69', 'C6/9'], ['mmaj7', 'Cm(maj7)'], ['m7b5', 'Cm7b5'], ['7#5', 'C7#5'], ['maj7#11', 'Cmaj7#11'], ['9sus4', 'C9sus4'], ['add9', 'Cadd9'], ['13', 'C13']])
+test.each<[Quality, string]>([['aug', 'C+'], ['m7sus4', 'Cm7(sus4)'], ['m11', 'Cm11'], ['69', 'C6/9'], ['mmaj7', 'Cm(maj7)'], ['m7b5', 'Cm7b5'], ['7#5', 'C7#5'], ['maj7#11', 'Cmaj7#11'], ['9sus4', 'C9sus4'], ['add9', 'Cadd9'], ['13', 'C13']])
   ('%s is written in full', (quality, text) => expect(formatChord({ root: 0, quality, bass: 0 }, null)).toBe(text));
 
 test.each([[0, 'major', 0], [7, 'major', 1], [4, 'minor', 1], [5, 'major', -1], [4, 'major', 4], [1, 'major', -5], [9, 'minor', 0]])

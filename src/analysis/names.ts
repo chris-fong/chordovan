@@ -42,7 +42,7 @@ function spellBass(root: string, rootPc: number, bass: number, quality: Quality)
   return Math.abs(shift) > 1 ? PLAIN[bass] : LETTERS[letter] + (shift > 0 ? '#' : shift < 0 ? 'b' : '');
 }
 
-const WRITTEN: Partial<Record<Quality, string>> = { maj: '', min: 'm', mmaj7: 'm(maj7)', m7sus4: 'm7(sus4)', '69': '6/9' };
+const WRITTEN: Partial<Record<Quality, string>> = { maj: '', min: 'm', aug: '+', mmaj7: 'm(maj7)', m7sus4: 'm7(sus4)', '69': '6/9' };
 const suffix = (q: Quality): string => WRITTEN[q] ?? q;
 
 /**

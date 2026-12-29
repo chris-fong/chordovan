@@ -56,7 +56,7 @@ test('a key once known stays until another is found', () => {
 
 test('chords are simple unless asked for in detail; the slash stays', () => {
   const t = new Timeline(); t.reset(1); t.add(1, [e(0, l(2, 'maj9')), e(2, l(4, 'm7', 7)), e(4, l(11, 'm7b5')), e(6, l(7, '7sus4')), e(8, l(1, '7#5')), e(10, l(2, 'maj9')), e(12, l(2, '6'))]);
-  expect(t.chords.map((c) => c.name)).toEqual(['D', 'Em/G', 'Bdim', 'Gsus4', 'C#aug', 'D']); t.detailed = true; expect(t.chords.map((c) => c.name)).toEqual(['Dmaj9', 'Em7/G', 'Bm7b5', 'G7sus4', 'C#7#5', 'Dmaj9', 'D6']);
+  expect(t.chords.map((c) => c.name)).toEqual(['D', 'Em/G', 'Bdim', 'Gsus4', 'C#+', 'D']); t.detailed = true; expect(t.chords.map((c) => c.name)).toEqual(['Dmaj9', 'Em7/G', 'Bm7b5', 'G7sus4', 'C#7#5', 'Dmaj9', 'D6']);
 });
 test('numbers count from the key, or its relative major, and do not move when transposed', () => {
   const A = { signature: 3, key: { tonic: 9, mode: 'major' as const } }, chords = [l(9), l(2), l(9, 'maj', 1), l(4, '7'), l(6, 'm7'), l(7), l(1, 'maj', 5)], t = detailed(); t.reset(1); t.add(1, chords.map((c, i) => e(i * 2, c)));
