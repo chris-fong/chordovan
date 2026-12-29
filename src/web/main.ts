@@ -228,7 +228,7 @@ async function openYouTube(l: Link & { kind: 'youtube' }): Promise<void> {
     const known = await reader.find(key); if (!wanted()) return;
     if (known) { const kept = (await songStore.all()).find((s) => s.key === key); if (kept?.title) name(kept.title); begin(yt, known.to); show(known); return; }
     say('Loading the song...');
-    const runs = await yt.sound((n) => { if (wanted()) say(`Loading the song... ${Math.round(100 * n)}%`); }); if (!wanted()) return;
+    const runs = await yt.sound((n) => { if (wanted()) say(`Loading the song... ${Math.round(100 * n)}%`); }, (on) => { if (wanted()) say(on ? 'Waiting for the advert to end' : 'Loading the song...'); }); if (!wanted()) return;
     if (yt.title) name(yt.title);
     const x = await decode(assemble(runs)); if (!wanted()) return;
     begin(yt, x.length / CQT_SR); await readIt(key, x, wanted);

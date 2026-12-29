@@ -52,8 +52,8 @@ export class YouTubePlayer implements Player {
   seek(sec: number, more = false): void { this.#yt.seekTo(Math.max(0, sec), !more); }
   close(): void { this.#closed = true; this.#yt.destroy(); }
 
-  /** The whole song's sound, from the extension inside YouTube's player. `share` is how much has been loaded, 0 to 1. */
-  sound(share: (n: number) => void): Promise<Uint8Array[]> {
+  /** The whole song's sound, from the extension inside YouTube's player. `share` is how much has been loaded, 0 to 1; `advert` hears whether one is playing. */
+  sound(share: (n: number) => void, advert: (on: boolean) => void): Promise<Uint8Array[]> {
     if (this.#broken) return Promise.reject(this.#broken);
     const frame = this.#yt.getIframe().contentWindow!, tell = (m: ToTap): void => frame.postMessage(m, PLAYER);
     return new Promise<Uint8Array[]>((done, fail) => {
@@ -62,12 +62,13 @@ export class YouTubePlayer implements Player {
       const hear = (e: MessageEvent<FromTap>): void => {
         if (e.source !== frame || e.origin !== PLAYER || e.data?.from !== 'chord-tap') return;
         const m = e.data; answered = true;
-        if (m.type === 'song') { if (m.key === this.#key) this.title = m.title || this.title; if (m.key === this.#key && !m.advert && m.length > 0 && !asked) { asked = true; this.#yt.pauseVideo(); tell({ to: 'chord-tap', type: 'read', key: m.key }); } return; }
+        // adverts run as always, and their time does not count
+        if (m.type === 'song') { if (!asked) advert(m.advert); if (m.advert) { clearTimeout(late); late = setTimeout(tooLate, LONGEST_WAIT_MS); } if (m.key === this.#key) this.title = m.title || this.title; if (m.key === this.#key && !m.advert && m.length > 0 && !asked) { asked = true; this.#yt.pauseVideo(); tell({ to: 'chord-tap', type: 'read', key: m.key }); } return; }
         if (m.key !== this.#key) return;
         if (m.type === 'share') share(m.share); else if (m.type === 'sound') end(() => done(m.runs)); else end(() => fail(new Unreadable('other')));
       };
       const asking = setInterval(() => { if (this.#closed) end(() => fail(new Unreadable('other'))); else tell({ to: 'chord-tap', type: 'look' }); }, ASK_MS);
-      const absent = setTimeout(() => { if (!answered) end(() => fail(new Unreadable('extension'))); }, NO_EXTENSION_MS), late = setTimeout(() => end(() => fail(new Unreadable('other'))), LONGEST_WAIT_MS);
+      const absent = setTimeout(() => { if (!answered) end(() => fail(new Unreadable('extension'))); }, NO_EXTENSION_MS), tooLate = (): void => end(() => fail(new Unreadable('other'))); let late = setTimeout(tooLate, LONGEST_WAIT_MS);
       addEventListener('message', hear); this.#failed = (e) => end(() => fail(e));
       // the video is only loaded once it plays
       this.#yt.mute(); this.#yt.playVideo();
