@@ -31,11 +31,20 @@ export function thirdInBass(root: number, from: number, to: number, heard: Heard
  * as in E, E/D, C sharp minor: the first frame of that part, or null. Both parts last at least two beats. The measured
  * level is taken over the whole part, which is steadier than beat by beat.
  */
-export function stepsDown(root: number, from: number, to: number, heard: HeardBass): number | null {
-  const beats = beatsOf(from, to, heard), seventh = (root + 10) % 12, at = (i: number): number => heard.spans[beats[i]][0];
+export const stepsDown = (root: number, from: number, to: number, heard: HeardBass): number | null => movesTo((root + 10) % 12, STAYS, root, from, to, heard);
+
+/**
+ * Where the bass goes from the root to the third on its way to the chord a half step above that third, as in B7, B7/D sharp,
+ * Em. Only to be asked where such a chord follows: elsewhere it also finds basses that merely walk by. One beat on the root
+ * is enough before it.
+ */
+export const leadsUp = (root: number, from: number, to: number, heard: HeardBass): number | null => movesTo((root + 4) % 12, 1, root, from, to, heard);
+
+function movesTo(note: number, head: number, root: number, from: number, to: number, heard: HeardBass): number | null {
+  const beats = beatsOf(from, to, heard), at = (i: number): number => heard.spans[beats[i]][0];
   let best = 0, found: number | null = null;
-  for (let k = STAYS; k <= beats.length - STAYS; k++) {
-    const above = -leans(seventh, root, [[[from, at(k)], 1]], heard), below = leans(seventh, root, [[[at(k), to], 1]], heard), sum = above * Math.min(k, 4) + below * Math.min(beats.length - k, 4);
+  for (let k = head; k <= beats.length - STAYS; k++) {
+    const above = -leans(note, root, [[[from, at(k)], 1]], heard), below = leans(note, root, [[[at(k), to], 1]], heard), sum = above * Math.min(k, 4) + below * Math.min(beats.length - k, 4);
     if (above > 0 && below > 0 && sum > best) { best = sum; found = at(k); }
   }
   return found;

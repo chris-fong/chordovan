@@ -45,8 +45,18 @@ function spellBass(root: string, rootPc: number, bass: number, quality: Quality)
 const WRITTEN: Partial<Record<Quality, string>> = { maj: '', min: 'm', mmaj7: 'm(maj7)', '69': '6/9' };
 const suffix = (q: Quality): string => WRITTEN[q] ?? q;
 
+/**
+ * A diminished chord from outside the key leads up to the chord a half step above it, so its root is written with a sharp:
+ * D#m7b5 before Em, G#dim7 before Am. Borrowed major chords, Ab and Bb in C, keep their flats.
+ */
+function spellChordRoot(c: ChordLabel, key: Key | null): string {
+  const usual = spellRoot(c.root, key), home = key && (key.mode === 'major' ? key.tonic : (key.tonic + 3) % 12);
+  if (!/^(dim|m7b5)/.test(c.quality) || !usual.endsWith('b') || (home !== null && [0, 2, 4, 5, 7, 9, 11].includes((c.root - home + 12) % 12))) return usual;
+  return fifthName((c.root * 7) % 12 < 6 ? ((c.root * 7) % 12) + 12 : (c.root * 7) % 12);
+}
+
 function spell(c: ChordLabel, key: Key | null): ChordParts {
-  const root = spellRoot(c.root, key);
+  const root = spellChordRoot(c, key);
   return { root, quality: suffix(c.quality), bass: c.bass === c.root ? null : spellBass(root, c.root, c.bass, c.quality) };
 }
 

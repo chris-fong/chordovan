@@ -16,6 +16,13 @@ test.each([
   [{ root: 8, quality: '7', bass: 6 }, { tonic: 1, mode: 'major' }, 'Ab7/Gb'],
 ])('formats %o in %o as %s', (c, k, s) => expect(formatChord(c as ChordLabel, k as Key | null)).toBe(s));
 
+test.each([
+  [3, 'm7b5', 7, 'D#m7b5'], [3, 'dim7', 0, 'D#dim7'], [1, 'dim', 0, 'C#dim'], [6, 'dim7', 0, 'F#dim7'], [8, 'dim7', 0, 'G#dim7'], [10, 'dim', 2, 'A#dim'],      // outside the key they lead up a half step
+  [8, 'maj', 0, 'Ab'], [10, 'maj', 0, 'Bb'], [3, 'maj7', 7, 'Ebmaj7'],                                                         // borrowed major chords keep their flats
+  [10, 'm7b5', 11, 'A#m7b5'], [7, 'm7b5', 8, 'Gm7b5'], [0, 'm7b5', 1, 'Cm7b5'], [10, 'dim', 8, 'Bbdim'],                         // chords of the key are spelled by the key
+] as const)('%i %s in the major key of %i is %s', (root, quality, tonic, name) => expect(formatChord({ root, quality, bass: root }, { tonic, mode: 'major' })).toBe(name));
+test('the ii of a minor key keeps its flat', () => expect(formatChord({ root: 10, quality: 'm7b5', bass: 10 }, { tonic: 8, mode: 'minor' })).toMatch(/^(A#|Bb)m7b5$/));
+test('without a key a diminished chord is written with a sharp', () => { expect(formatChord({ root: 3, quality: 'm7b5', bass: 3 }, null)).toBe('D#m7b5'); expect(formatChord({ root: 3, quality: 'maj', bass: 3 }, null)).toBe('Eb'); });
 test('no chord', () => expect(formatChord(null, null)).toBe('N.C.'));
 
 test('never writes a double sharp or flat', () => {

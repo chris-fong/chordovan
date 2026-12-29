@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Twin } from '../../src/analysis/repeats.ts';
-import { type HeardBass, stepsDown, thirdInBass } from '../../src/analysis/thirdBass.ts';
+import { type HeardBass, leadsUp, stepsDown, thirdInBass } from '../../src/analysis/thirdBass.ts';
 
 const E = 4, G_SHARP = 8, FRAMES = 16;
 /** Beats of 16 frames; for each, how much the model gives E and G sharp as the bass, and how many dB louder than E it is measured. */
@@ -34,4 +34,11 @@ describe('stepsDown', () => {
   it('needs the sound to say so', () => { expect(down([[0.9, 0.01, -15], [0.9, 0.02, -15], [0.6, 0.15, 0], [0.6, 0.15, 0]])).toBeNull(); });
   it('leaves a single passing beat alone', () => { expect(down([[0.9, 0.01, -15], [0.9, 0.01, -15], [0.9, 0.01, -15], [0.3, 0.6, 12]])).toBeNull(); });
   it('leaves a chord alone that is too short to hold two', () => { expect(down([[0.9, 0.01, -15], [0.3, 0.6, 12], [0.3, 0.6, 12]])).toBeNull(); });
+});
+
+describe('leadsUp', () => {
+  const up = (beats: [number, number, number?][]): number | null => leadsUp(E, 0, beats.length * FRAMES, song(beats));
+  it('finds where the bass of E goes to its third on the way to A', () => { expect(up([[0.98, 0.001, -12], [0.98, 0.001, -12], [0.88, 0.08, 10], [0.7, 0.22, 9], [0.65, 0.2, 13]])).toBe(2 * FRAMES); });
+  it('even after a single beat on the root', () => { expect(up([[0.98, 0.001, -12], [0.7, 0.22, 9], [0.65, 0.2, 13]])).toBe(FRAMES); });
+  it('but not for one passing beat', () => { expect(up([[0.98, 0.001, -12], [0.98, 0.001, -12], [0.98, 0.001, -12], [0.3, 0.6, 12]])).toBeNull(); });
 });

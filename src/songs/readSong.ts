@@ -14,7 +14,7 @@ import { settleBass } from '../analysis/settleBass.ts';
 import { type Look, trustSlow } from '../analysis/slowLook.ts';
 import { BassMeter } from '../analysis/bassMeter.ts';
 import { renameByBass } from '../analysis/slash.ts';
-import { type HeardBass, stepsDown, thirdInBass } from '../analysis/thirdBass.ts';
+import { type HeardBass, leadsUp, stepsDown, thirdInBass } from '../analysis/thirdBass.ts';
 import { TuningEstimator } from '../analysis/tuning.ts';
 import type { ChordLabel, Quality } from '../analysis/types.ts';
 import { type ChordModel, HEADS, type ModelFrames } from '../model/models.ts';
@@ -97,7 +97,14 @@ export async function readSong(model: ChordModel, x: Float32Array, on: (share: n
     const plain = triads(path);
     const under: HeardBass = { bass: heard.bass, spans, twins, louder: (a, b, from, to) => meter.louder(a, b, secondsOf(from), secondsOf(to)) };
     const settled = settleBass(plain, Infinity).filter((c) => c.startSec < length), named = settled.map((c, i) => ({ ...c, label: c.label && full(c.label, c.startSec, settled[i + 1]?.startSec ?? length, { heard, sounds, spans, twins, under }) }))
-      .flatMap((c, i) => { const step = c.label && c.label.bass === c.label.root && isMajor(c.label.quality) ? stepsDown(c.label.root, frameOf(c.startSec), frameOf(settled[i + 1]?.startSec ?? length), under) : null; return step === null ? [c] : [c, { ...c, startSec: secondsOf(step), label: { root: c.label!.root, quality: 'maj' as const, bass: (c.label!.root + 10) % 12 } }]; });
+      .flatMap((c, i) => {
+        const l = c.label, next = settled[i + 1];
+        if (!l || l.bass !== l.root || !isMajor(l.quality)) return [c];
+        // the bass may move under a chord that stays: E, E/D; or B7, B7/D sharp when Em comes next
+        const a = frameOf(c.startSec), z = frameOf(next?.startSec ?? length), up = next?.label?.root === (l.root + 5) % 12 ? leadsUp(l.root, a, z, under) : null, down = up === null ? stepsDown(l.root, a, z, under) : null;
+        if (up !== null) return [c, { ...c, startSec: secondsOf(up), label: { ...l, bass: (l.root + 4) % 12 } }];
+        return down === null ? [c] : [c, { ...c, startSec: secondsOf(down), label: { root: l.root, quality: 'maj' as const, bass: (l.root + 10) % 12 } }];
+      });
     const chords = quantize(named, bars).filter((c, i, l) => JSON.stringify(c.label) !== JSON.stringify(l[i - 1]?.label ?? 0)).map(({ startSec, label }) => ({ startSec, label }));
 
     const keys = new KeyTracker(length + 10);

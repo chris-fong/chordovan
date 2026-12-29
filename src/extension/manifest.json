@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chord panel",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "description": "Shows the chords of the music playing in this tab, slash chords included. Everything runs on your computer.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -33,7 +33,7 @@
     "open_in_tab": true
   },
   "action": {
-    "default_title": "Show chords for this tab (version 0.7.3)"
+    "default_title": "Show chords for this tab (version 0.7.4)"
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
