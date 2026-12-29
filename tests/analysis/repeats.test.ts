@@ -22,3 +22,12 @@ test('a round with one wrong chord still finds its twin, and the blend puts the 
   const logs = m.triad.map(Math.log), row = blend(logs, 73, spans, twins).subarray(6 * LEN * 73 + 3 * 73, 6 * LEN * 73 + 4 * 73); expect(row.indexOf(Math.max(...row))).toBe(1 + verse[6]);
 });
 test('without twins nothing changes', () => { const { m, spans } = song(other), rows = m.triad.slice(); expect(blend(rows, 73, spans, spans.map(() => []))).toEqual(rows); });
+test('a chorus that only resembles the verse does not overwrite a chord that the closest verse confirms', () => {
+  // both stand on the same bass, but the verse has a minor chord there and the chorus a major one
+  const chorus = [...verse], one = [...verse, ...other, ...chorus, ...other, ...verse], { m, spans } = song(one), chord = (beat: number, k: number) => { for (let f = beat * LEN; f < (beat + 1) * LEN; f++) { m.triad.fill(0.002, f * 73, (f + 1) * 73); m.triad[f * 73 + 1 + k] = 0.9; } };
+  for (const start of [0, 64]) for (const b of [6, 7]) chord(start + b, 12 + verse[b]);
+  for (const b of [10, 13]) chord(32 + b, 2);                        // the chorus is also a little less alike elsewhere
+  const twins = findTwins(spans, m, 4);
+  for (const b of [6, 7]) expect(twins[b].map((t) => t.beat)).toEqual([b + 64]);
+  expect(twins[5].map((t) => t.beat)).toEqual([69, 37]);
+});
