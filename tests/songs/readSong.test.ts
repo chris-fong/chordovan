@@ -11,6 +11,8 @@ class Knows implements ChordModel {
   runs = 0;
   /** How much of the third the model hears under its F, whose bass it still calls F. */
   third = 0;
+  /** Whether that F is an F7. */
+  seventh = false;
   readonly #downs: number[];
   readonly #sec: number;
   readonly #wrong: (bar: number) => boolean;
@@ -23,12 +25,13 @@ class Knows implements ChordModel {
       const t = ((first + f) * 512) / SR, bar = Math.max(0, this.#downs.findLastIndex((d) => d <= t)), [triad, bass] = this.#wrong(bar) && t > this.#downs[bar] + 1 ? [3, 2] : PROGRESSION[bar % 4];
       heads.triad[f * 73 + triad] = 0.95; heads.bass[f * 13 + bass + 1] = 0.95; if (this.third && triad === 6) heads.bass[f * 13 + 1 + 9] = this.third;
       for (const h of ['seventh', 'ninth', 'eleventh', 'thirteenth'] as const) heads[h][f * HEADS[h]] = 0.95;
+      if (this.seventh && triad === 6) { heads.seventh[f * 4] = 0.02; heads.seventh[f * 4 + 2] = 0.95; }
     }
     return { frames, ...heads } as unknown as ModelFrames;
   }
 }
-const read = async (g: ReturnType<typeof groove>, audio = g.audio, on?: (share: number) => void, wrong: (bar: number) => boolean = () => false, third = 0) => {
-  const model = new Knows(g.downbeats, audio.length / SR, wrong); model.third = third; return { model, song: await readSong(model, audio, on) };
+const read = async (g: ReturnType<typeof groove>, audio = g.audio, on?: (share: number) => void, wrong: (bar: number) => boolean = () => false, third = 0, seventh = false) => {
+  const model = new Knows(g.downbeats, audio.length / SR, wrong); model.third = third; model.seventh = seventh; return { model, song: await readSong(model, audio, on) };
 };
 
 test('a whole song is read at once: chords, bars, tempo and key, each at its place', async () => {
@@ -54,6 +57,10 @@ test('half a bar misheard in one round is put right by the other rounds', async 
 test('a third clearly heard under a louder root is the bass, and a trace of it is not', async () => {
   const g = groove(Array(24).fill({ beats: 4 }), 120), names = async (third: number) => (await read(g, g.audio, undefined, undefined, third)).song.chords.filter((c) => c.label).map((c) => formatChord(c.label, null)).slice(0, 4);
   expect(await names(0.4)).toEqual(['C', 'F/A', 'G', 'Am']); expect(await names(0.1)).toEqual(['C', 'F', 'G', 'Am']);
+});
+test('the same goes for a chord with a seventh', async () => {
+  const g = groove(Array(24).fill({ beats: 4 }), 120), names = async (third: number) => (await read(g, g.audio, undefined, undefined, third, true)).song.chords.filter((c) => c.label).map((c) => formatChord(c.label, null)).slice(0, 4);
+  expect(await names(0.1)).toEqual(['C', 'F7', 'G', 'Am']); expect(await names(0.4)).toEqual(['C', 'F7/A', 'G', 'Am']);
 });
 test('the song is there after the first look, and the second, at half speed, adds a chord of one beat', async () => {
   const g = groove(Array(24).fill({ beats: 4 }), 120), frames = Math.floor(g.audio.length / 512), first = new Knows(g.downbeats, g.audio.length / SR, () => false);

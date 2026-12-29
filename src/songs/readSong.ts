@@ -159,7 +159,7 @@ function full(label: ChordLabel, from: number, to: number, { heard, sounds, span
   };
   add(a, z, 1);
   spans.forEach(([b, y], i) => { const p = Math.max(a, b), q = Math.min(z, y); if (q - p > (y - b) / 2) for (const t of twins[i]) add(...spans[t.beat], t.weight); });
-  const quality = extend(triadOf(label.quality), label.root, h), plain = quality === 'maj' || quality === 'add9';
-  const bass = plain && label.bass === label.root && thirdInBass(label.root, a, z, { bass: heard.bass, spans, twins }) ? (label.root + 4) % 12 : label.bass;
+  const quality = extend(triadOf(label.quality), label.root, h), may = quality === 'maj' || quality === 'add9' || quality === '7';
+  const bass = may && label.bass === label.root && thirdInBass(label.root, a, z, { bass: heard.bass, spans, twins }) ? (label.root + 4) % 12 : label.bass;
   return renameByBass({ ...label, quality, bass });
 }
