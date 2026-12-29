@@ -82,7 +82,7 @@ test('memory levels off once the history is full', async () => {
   const used = () => { gc(); gc(); const m = process.memoryUsage(); return m.heapUsed + m.arrayBuffers; };
   await minutes(engine, model, 2.5); const before = used();
   await minutes(engine, model, 2.5); expect(used() - before).toBeLessThan(500_000);          // remembering a minute here; ten in use, about 25 MB
-}, 30_000);
+});
 test('music tuned away from 440 Hz is followed', async () => {
   const cents = 35, x = join(...[[36, 60, 64, 67], [41, 57, 60, 65], [36, 60, 64, 67]].map(([b, ...n]) => mix(note(b, 2, { amp: 0.15, cents, decay: 3 }), chord(n, 2, { amp: 0.05, cents, decay: 3 }))));
   const engine = new ChordEngine(new Scripted([{ from: 0, triad: C, bass: 0 }])); await play(x, new Scripted([{ from: 0, triad: C, bass: 0 }]), engine);
@@ -100,4 +100,4 @@ test('the real model hears C, G/B, Am, F', async () => {
   // roots and bass only: a note still ringing from the chord before can add a 7th for a moment
   const names = seen.map((e) => formatChord(e.label && { ...e.label, quality: /^m/.test(e.label.quality) && e.label.quality !== 'maj7' && e.label.quality !== 'maj9' && e.label.quality !== 'maj' ? 'min' : 'maj' }, null));
   expect(names.filter((n, i) => n !== names[i - 1])).toEqual(['C', 'G/B', 'Am', 'F']);
-}, 20_000);
+});

@@ -156,4 +156,4 @@ test('costs at most 25 ms an update after eight minutes', () => {
   const g = groove(bars(40, 4), 120), r = new RhythmTracker(SR), times: number[] = [];
   for (let k = 0; k < 6; k++) for (let at = 0; at + STEP <= g.audio.length; at += STEP) { const t = performance.now(); r.push(g.audio.subarray(at, at + STEP)); r.update(); times.push(performance.now() - t); }
   const last = times.slice(-300).sort((a, b) => a - b); expect(last[285]).toBeLessThan(25); expect(r.beats.length).toBeLessThan(1000);
-}, 30_000);
+});
