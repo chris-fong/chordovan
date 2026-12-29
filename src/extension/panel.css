@@ -26,7 +26,7 @@ button:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory)
 .close, .gear { width: 32px; height: 32px; display: grid; place-items: center; }
 .gear { width: 28px; margin-right: -4px; }
 .gear[aria-expanded="true"] { color: var(--ivory); }
-.close:active, .step:active, .gear:active, .amount:active { scale: .96; }
+.close:active, .step:active, .gear:active, .amount:active { scale: .97; }
 .step:disabled { opacity: .35; cursor: default; scale: 1; }
 @media (hover: hover) and (pointer: fine) { .close:hover, .gear:hover, .step:hover:enabled { color: var(--ivory); } }
 
@@ -57,7 +57,7 @@ button:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory)
 .setting.off { opacity: .45; }
 .settings hr { all: unset; display: block; height: 1px; margin: 5px 8px 5px 0; background: var(--rosewood); }
 .switch { flex: none; position: relative; width: 36px; height: 22px; border-radius: 11px; background: var(--ebony); transition: background-color 160ms ease, scale 120ms var(--ease-out); }
-.setting:active .switch { scale: .96; }
+.setting:active .switch { scale: .97; }
 .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--rose); transition: transform 160ms var(--ease-out), background-color 160ms ease; }
 .setting[aria-checked="true"] .switch { background: var(--rosewood); }
 .setting[aria-checked="true"] .switch::after { transform: translateX(14px); background: var(--ivory); }
@@ -71,9 +71,13 @@ button:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory)
 .view { position: relative; display: grid; grid-template-columns: 1fr 1fr; border-radius: 8px; background: var(--ebony); padding: 2px; }
 .view::before { content: ""; position: absolute; inset: 2px 50% 2px 2px; border-radius: 6px; background: var(--rosewood); transition: transform 160ms var(--ease-out); }
 .panel[data-view="chart"] .view::before { transform: translateX(100%); }
-.view button { position: relative; height: 26px; padding: 0 9px; line-height: 26px; color: var(--rose); border-radius: 6px; transition: scale 120ms var(--ease-out); }
-.view button:active { scale: .96; }
+.view button { position: relative; height: 26px; padding: 0 9px; line-height: 26px; color: var(--rose); border-radius: 6px; transition: scale 120ms var(--ease-out), color 160ms ease; }
+.view button:active { scale: .97; }
 .view button[aria-pressed="true"] { color: var(--ivory); }
+/* The other view fades in where the first one was; from the keyboard everything is there at once */
+.row, .chart { transition: opacity 120ms var(--ease-out); }
+@starting-style { .panel.settled :is(.row, .chart) { opacity: 0; } }
+.view:has(:focus-visible)::before, .view button:focus-visible, .view button:focus-visible ~ button, .view button:has(~ :focus-visible), .panel:has(.view :focus-visible) :is(.row, .chart), .setting:focus-visible .switch, .setting:focus-visible .switch::after, .metronome:focus-visible, .metronome:focus-visible .needle { transition: none; }
 
 /* Every chord of the song on one ribbon. A new chord is simply there: it must land with the sound. Only scrolling moves */
 .scrolls { scrollbar-width: none; overscroll-behavior: contain; }
