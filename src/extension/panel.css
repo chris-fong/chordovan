@@ -77,8 +77,10 @@ button:focus-visible { box-shadow: 0 0 0 2px var(--felt), 0 0 0 4px var(--ivory)
 
 /* Every chord of the song on one ribbon. A new chord is simply there: it must land with the sound. Only scrolling moves */
 .scrolls { scrollbar-width: none; overscroll-behavior: contain; }
-.row { position: relative; display: flex; align-items: baseline; gap: 14px; align-self: center; min-width: 0; margin: 0 -10px 0 -18px; padding: 6px 100% 6px 90px; overflow-x: auto; touch-action: pan-x;
+.row { position: relative; display: flex; align-items: baseline; gap: 14px; align-self: center; min-width: 0; margin: 0 -10px 0 -18px; padding: 6px 0 6px 90px; overflow-x: auto; touch-action: pan-x;
   mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 28px), transparent); }
+/* room behind the last chord, so that it too can come to the front; as padding it would push the row out of the panel */
+.row::after { content: ""; flex: 0 0 100%; }
 .chord { flex: none; display: flex; align-items: baseline; white-space: nowrap; font: 700 72px/1 var(--music); letter-spacing: -.025em; }
 .near { position: relative; font-size: 26px; color: var(--rose); letter-spacing: -.01em; }
 .near::before { content: ""; position: absolute; inset: -14px -7px; }
@@ -137,6 +139,7 @@ sup { font-size: .46em; line-height: 1; vertical-align: baseline; position: rela
 .panel[data-show="chart"] :is(.row, .bar) { display: none; }
 .panel[data-show="chart"] .chart { display: grid; }
 .panel:is([data-status="blocked"], [data-status="failed"], [data-status="refresh"]) .row { margin: 0; padding: 0; mask-image: none; }
+.panel:is([data-status="blocked"], [data-status="failed"], [data-status="refresh"]) .row::after { content: none; }
 .panel:is([data-status="blocked"], [data-status="failed"], [data-status="refresh"]) :is(.info, .view) { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
