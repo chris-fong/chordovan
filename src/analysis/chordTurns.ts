@@ -50,10 +50,33 @@ export function turnsEleventh(x: Float32Array, start: number, root: number, beat
   return k >= STAYS && rows.length - k >= STAYS && mean(rows.slice(0, k).map((v) => v[1])) < NOT_BEFORE_DB ? k : null;
 }
 
-/** Whether the model hears more than a trace of the minor chord in these beats and their other rounds, against the major one. */
-export function hintsMinor(root: number, beats: number[], { triad, spans, twins }: { triad: Float32Array; spans: [from: number, to: number][]; twins: Twin[][] }): boolean {
-  let major = 1e-3, minor = 1e-3;
-  const add = ([a, z]: [number, number], weight: number): void => { for (let f = a; f < z; f++) { major += (weight * triad[f * 73 + 1 + root]) / (z - a); minor += (weight * triad[f * 73 + 13 + root]) / (z - a); } };
-  for (const b of beats) { add(spans[b], 1); for (const t of twins[b]) add(spans[t.beat], t.weight); }
-  return Math.log(minor / major) > HINT;
+/**
+ * Whether a major chord has its fifth raised, as C#+ on its way to F#m: the raised fifth is louder than the plain one, and
+ * the major third louder than the minor, which tells it from A/C#. Only together with `hintsAugmented` and where the chord a
+ * fourth above follows: in five songs both hold twice, where it is on the sheet.
+ */
+export function fifthIsRaised(x: Float32Array, start: number, root: number, beats: [from: number, to: number][], cents = 0): boolean {
+  const rows = beats.length ? compare(x, start, beats, [[root + 8, root + 7], [root + 4, root + 3]], cents) : null;
+  return !!rows && mean(rows.map((v) => v[0])) > 0 && mean(rows.map((v) => v[1])) > 0;
 }
+
+/** From which beat on a chord before C#+ over the same bass, A/C#, is C#+ already: where its E has gone up to F. The number of beats if nowhere. */
+export function augmentedFrom(x: Float32Array, start: number, root: number, beats: [from: number, to: number][], cents = 0): number {
+  const rows = beats.length ? compare(x, start, beats, [[root + 4, root + 3]], cents) : null;
+  let k = beats.length;
+  while (rows && k > 1 && rows[k - 1][0] > CLEAR_DB) k--;
+  return k;
+}
+
+interface HeardTriads { triad: Float32Array; spans: [from: number, to: number][]; twins: Twin[][] }
+/** What the model gives some chords against the major one in these beats and their other rounds, as the log of their ratio. */
+function hint(root: number, chords: number[], beats: number[], { triad, spans, twins }: HeardTriads): number {
+  let major = 1e-3, other = 1e-3;
+  const add = ([a, z]: [number, number], weight: number): void => { for (let f = a; f < z; f++) { major += (weight * triad[f * 73 + 1 + root]) / (z - a); for (const c of chords) other += (weight * triad[f * 73 + c]) / (z - a); } };
+  for (const b of beats) { add(spans[b], 1); for (const t of twins[b]) add(spans[t.beat], t.weight); }
+  return Math.log(other / major);
+}
+/** Whether it hears more than a trace of the minor chord. */
+export const hintsMinor = (root: number, beats: number[], heard: HeardTriads): boolean => hint(root, [13 + root], beats, heard) > HINT;
+/** Whether it hears more than a trace of the augmented one, which sounds the same from each of its three notes. */
+export const hintsAugmented = (root: number, beats: number[], heard: HeardTriads): boolean => hint(root, [0, 4, 8].map((n) => 61 + ((root + n) % 12)), beats, heard) > HINT;

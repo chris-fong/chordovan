@@ -16,7 +16,7 @@ import { type Look, trustSlow } from '../analysis/slowLook.ts';
 import { BassMeter } from '../analysis/bassMeter.ts';
 import { renameByBass } from '../analysis/slash.ts';
 import { climbs, type HeardBass, leadsUp, stepsDown, thirdInBass } from '../analysis/thirdBass.ts';
-import { hintsMinor, turnsEleventh, turnsMinor } from '../analysis/chordTurns.ts';
+import { augmentedFrom, fifthIsRaised, hintsAugmented, hintsMinor, turnsEleventh, turnsMinor } from '../analysis/chordTurns.ts';
 import { TuningEstimator } from '../analysis/tuning.ts';
 import type { ChordLabel, Quality } from '../analysis/types.ts';
 import { type ChordModel, HEADS, type ModelFrames } from '../model/models.ts';
@@ -97,6 +97,7 @@ export async function readSong(model: ChordModel, x: Float32Array, on: (share: n
   /** The song as it is shown, from the path through its chords. */
   function written(path: Int32Array): Piece {
     const plain = triads(path);
+    const beatsWithin = (from: number, to: number): number[] => beats.flatMap((t, k) => { const z = beats[k + 1] ?? length; return Math.min(z, to) - Math.max(t, from) > (z - t) / 2 ? [k] : []; });
     const under: HeardBass = { bass: heard.bass, spans, twins, louder: (a, b, from, to) => meter.louder(a, b, secondsOf(from), secondsOf(to)) };
     const settled = settleBass(plain, Infinity).filter((c) => c.startSec < length), named = settled.map((c, i) => ({ ...c, label: c.label && full(c.label, c.startSec, settled[i + 1]?.startSec ?? length, { heard, sounds, spans, twins, under }) }))
       .flatMap((c, i) => {
@@ -114,11 +115,20 @@ export async function readSong(model: ChordModel, x: Float32Array, on: (share: n
         // D, Dm, A: the chord turns minor on its way home. A, A11, D: it leans on the next one
         const next = l[i + 1]?.label;
         if (!c.label || !next || c.label.bass !== c.label.root || simple(c.label.quality) !== 'maj' || ![5, 7].includes((next.root - c.label.root + 12) % 12)) return [c];
-        const own = beats.flatMap((t, k) => { const z = beats[k + 1] ?? length; return Math.min(z, l[i + 1].startSec) - Math.max(t, c.startSec) > (z - t) / 2 ? [k] : []; });
+        const own = beatsWithin(c.startSec, l[i + 1].startSec);
         const at = own.map((k): [number, number] => [beats[k], beats[k + 1] ?? length]);
+        // C#+, F#m: the chord strains upwards with a raised fifth
+        if (next.root === (c.label.root + 5) % 12 && fifthIsRaised(x, 0, c.label.root, at, cents) && hintsAugmented(c.label.root, own, { triad: heard.triad, spans, twins })) return [{ ...c, label: { ...c.label, quality: 'aug' as const } }];
         if (next.root === (c.label.root + 5) % 12) { const eleventh = turnsEleventh(x, 0, c.label.root, at, cents); return eleventh === null ? [c] : [c, { ...c, startSec: at[eleventh][0], label: { root: c.label.root, quality: '11' as const, bass: c.label.root } }]; }
         const turn = turnsMinor(x, 0, c.label.root, at, cents);
         return turn === null || !hintsMinor(c.label.root, own.slice(turn), { triad: heard.triad, spans, twins }) ? [c] : [c, { ...c, startSec: beats[own[turn]], label: { root: c.label.root, quality: 'min' as const, bass: c.label.root } }];
+      })
+      .map((c, i, l) => {
+        // A/C#, C#+: the second begins where the E of the first has gone up to F
+        const was = l[i - 1], r = c.label?.root ?? -1;
+        if (c.label?.quality !== 'aug' || was?.label?.bass !== r || was.label.root !== (r + 8) % 12) return c;
+        const own = beatsWithin(was.startSec, c.startSec), k = augmentedFrom(x, 0, r, own.map((b) => [beats[b], beats[b + 1] ?? length]), cents);
+        return k < own.length ? { ...c, startSec: beats[own[k]] } : c;
       });
     const chords = quantize(named, bars).filter((c, i, l) => JSON.stringify(c.label) !== JSON.stringify(l[i - 1]?.label ?? 0)).map(({ startSec, label }) => ({ startSec, label }));
 
