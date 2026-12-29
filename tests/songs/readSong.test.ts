@@ -9,6 +9,8 @@ import { SR } from '../synth.ts';
 const PROGRESSION: [triad: number, bass: number][] = [[1, 0], [6, 5], [8, 7], [22, 9]];
 class Knows implements ChordModel {
   runs = 0;
+  /** How much of the third the model hears under its F, whose bass it still calls F. */
+  third = 0;
   readonly #downs: number[];
   readonly #sec: number;
   readonly #wrong: (bar: number) => boolean;
@@ -19,14 +21,14 @@ class Knows implements ChordModel {
     for (const [h, w] of Object.entries(HEADS)) heads[h] = new Float32Array(frames * w).fill(0.05 / (w - 1));
     for (let f = 0; f < frames; f++) {
       const t = ((first + f) * 512) / SR, bar = Math.max(0, this.#downs.findLastIndex((d) => d <= t)), [triad, bass] = this.#wrong(bar) && t > this.#downs[bar] + 1 ? [3, 2] : PROGRESSION[bar % 4];
-      heads.triad[f * 73 + triad] = 0.95; heads.bass[f * 13 + bass + 1] = 0.95;
+      heads.triad[f * 73 + triad] = 0.95; heads.bass[f * 13 + bass + 1] = 0.95; if (this.third && triad === 6) heads.bass[f * 13 + 1 + 9] = this.third;
       for (const h of ['seventh', 'ninth', 'eleventh', 'thirteenth'] as const) heads[h][f * HEADS[h]] = 0.95;
     }
     return { frames, ...heads } as unknown as ModelFrames;
   }
 }
-const read = async (g: ReturnType<typeof groove>, audio = g.audio, on?: (share: number) => void, wrong: (bar: number) => boolean = () => false) => {
-  const model = new Knows(g.downbeats, audio.length / SR, wrong); return { model, song: await readSong(model, audio, on) };
+const read = async (g: ReturnType<typeof groove>, audio = g.audio, on?: (share: number) => void, wrong: (bar: number) => boolean = () => false, third = 0) => {
+  const model = new Knows(g.downbeats, audio.length / SR, wrong); model.third = third; return { model, song: await readSong(model, audio, on) };
 };
 
 test('a whole song is read at once: chords, bars, tempo and key, each at its place', async () => {
@@ -48,6 +50,10 @@ test('a new tempo and a new time signature are written on the very beat they sta
 test('half a bar misheard in one round is put right by the other rounds', async () => {
   const g = groove(Array(48).fill({ beats: 4 }), 120), { song } = await read(g, g.audio, undefined, (bar) => bar === 21);
   const names = song.chords.filter((c) => c.label && c.startSec > g.downbeats[20] - 0.1 && c.startSec < g.downbeats[24] - 0.1).map((c) => formatChord(c.label, null)); expect(names).toEqual(['C', 'F', 'G', 'Am']);
+});
+test('a third clearly heard under a louder root is the bass, and a trace of it is not', async () => {
+  const g = groove(Array(24).fill({ beats: 4 }), 120), names = async (third: number) => (await read(g, g.audio, undefined, undefined, third)).song.chords.filter((c) => c.label).map((c) => formatChord(c.label, null)).slice(0, 4);
+  expect(await names(0.4)).toEqual(['C', 'F/A', 'G', 'Am']); expect(await names(0.1)).toEqual(['C', 'F', 'G', 'Am']);
 });
 test('every moment of the song has its fingerprint, so that it is recognised elsewhere', async () => {
   const g = groove(Array(12).fill({ beats: 4 }), 120), { song } = await read(g); expect(song.prints.length).toBeGreaterThan(((g.audio.length / SR) - 0.6) * (22050 / 1024));

@@ -252,6 +252,7 @@ Fallback if targets are missed: BeatNet, a small network built for live beat and
 - Our own bass reader is left out here: once rounds are blended the model alone is better.
 - What is added to a triad is decided last, from the whole chord in all its rounds: the model's odds for the 7th together with how loud the 7th is.
 - Measured on "Kau 1, 2, 3...": root 81 to 85%, root and bass 70 to 75%, slash chords 44 to 51% with 1% false, 7ths and up 34 to 71% with 8% claimed where the score has none (mostly minors the score writes plain). 9ths and 11ths in that score are almost never heard by the model.
+- Third in the bass (E/G♯, A/C♯), whole songs only: the model calls the root even where it clearly hears the third, most of all under a loud kick. A plain major chord is written over its third when the third reaches 0.29 of the root's share, averaged over the beats of the chord and of its other rounds. The last beat of a chord of three beats or more does not count: there the bass walks to the next chord. Same song: slash chords 54 to 75%, root and bass 77 to 82%, false slashes still 1%. The limit was set on this song; "Nyanyian Kemenangan" is unchanged by it.
 
 ### Moving about in the song
 
