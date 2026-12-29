@@ -6,13 +6,14 @@ import numpy as np
 
 SR, BPM = 44100, 120
 BEAT = 60 / BPM
+LEAD = 0.4                                                            # a breath, so that the first beat is heard as one
 OUT = Path(__file__).resolve().parents[1] / "src/web/demo.mp3"
 rng = np.random.default_rng(7)
 # bass note, chord notes (midi), beats
 A, E, FM, D, CSM, BM = [57, 61, 64, 69], [56, 59, 64, 68], [57, 61, 66, 69], [57, 62, 66, 69], [56, 61, 64, 68], [59, 62, 66, 71]
 BARS = [(45, A, 4), (44, E, 4), (42, FM, 4), (38, D, 4), (37, A, 4), (38, D, 4), (40, [57, 59, 64, 69], 2), (40, E, 2), (42, FM, 4),
         (41, [56, 61, 65, 68], 4), (42, FM, 4), (45, A, 4), (38, D, 4), (37, A, 4), (47, BM, 4), (44, E, 4), (45, A, 4)]
-total = sum(b for *_, b in BARS) * BEAT + 2.5
+total = sum(b for *_, b in BARS) * BEAT + 2.5 + LEAD
 mix = np.zeros((int(total * SR), 2))
 
 
@@ -35,7 +36,7 @@ def noise(sec: float, decay: float, smooth: int = 1) -> np.ndarray:
     return y * np.exp(-np.arange(n) / SR * decay)
 
 
-at = 0.0
+at = LEAD
 for k, (bass, notes, beats) in enumerate(BARS):
     full = beats * BEAT
     for j, n in enumerate(notes):                                    # electric piano, gently rolled, with a push on the "and" of 2
@@ -47,7 +48,7 @@ for k, (bass, notes, beats) in enumerate(BARS):
     for start, length in ((0, 1.45), (1.5, 0.45), (2, 1.45), (3.5, 0.45)) if beats == 4 else ((0, 1.45), (1.5, 0.45)):
         add(0.27 * tone(bass, length * BEAT, [1, 0.6, 0.3, 0.12, 0.05], 1.4, 0.006), at + start * BEAT)
     for b in range(beats):
-        beat = (round(at / BEAT) + b) % 4
+        beat = (round((at - LEAD) / BEAT) + b) % 4
         t = np.arange(int(0.25 * SR)) / SR
         if beat in (0, 2):
             add(0.5 * np.sin(2 * np.pi * (48 * t + 6 * (1 - np.exp(-t * 32)))) * np.exp(-t * 15), at + b * BEAT)
