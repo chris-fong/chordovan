@@ -54,13 +54,19 @@ test('half a bar misheard in one round is put right by the other rounds', async 
   const g = groove(Array(48).fill({ beats: 4 }), 120), { song } = await read(g, g.audio, undefined, (bar) => bar === 21);
   const names = song.chords.filter((c) => c.label && c.startSec > g.downbeats[20] - 0.1 && c.startSec < g.downbeats[24] - 0.1).map((c) => formatChord(c.label, null)); expect(names).toEqual(['C', 'F', 'G', 'Am']);
 });
-test('a third clearly heard under a louder root is the bass, and a trace of it is not', async () => {
-  const g = groove(Array(24).fill({ beats: 4 }), 120), names = async (third: number) => (await read(g, g.audio, undefined, undefined, third)).song.chords.filter((c) => c.label).map((c) => formatChord(c.label, null)).slice(0, 4);
-  expect(await names(0.4)).toEqual(['C', 'F/A', 'G', 'Am']); expect(await names(0.1)).toEqual(['C', 'F', 'G', 'Am']);
+/** The same music with an A in the bass under every F. */
+const overA = (g: ReturnType<typeof groove>): Float32Array => {
+  const x = g.audio.slice();
+  g.downbeats.forEach((d, bar) => { if (bar % 4 === 1) for (let i = Math.round(d * SR), end = Math.round((g.downbeats[bar + 1] ?? d + 2) * SR); i < end && i < x.length; i++) x[i] += 0.4 * Math.sin((2 * Math.PI * 55 * i) / SR) + 0.3 * Math.sin((2 * Math.PI * 110 * i) / SR); });
+  return x;
+};
+const four = async (g: ReturnType<typeof groove>, x: Float32Array, third: number, seventh = false): Promise<string[]> => (await read(g, x, undefined, undefined, third, seventh)).song.chords.filter((c) => c.label).map((c) => formatChord(c.label, null)).slice(0, 4);
+test('a third the model hears under a louder root is the bass when it is really there, not on a hint alone', async () => {
+  const g = groove(Array(24).fill({ beats: 4 }), 120);
+  expect(await four(g, overA(g), 0.4)).toEqual(['C', 'F/A', 'G', 'Am']); expect(await four(g, g.audio, 0.4)).toEqual(['C', 'F', 'G', 'Am']); expect(await four(g, overA(g), 0.0001)).toEqual(['C', 'F', 'G', 'Am']);
 });
 test('the same goes for a chord with a seventh', async () => {
-  const g = groove(Array(24).fill({ beats: 4 }), 120), names = async (third: number) => (await read(g, g.audio, undefined, undefined, third, true)).song.chords.filter((c) => c.label).map((c) => formatChord(c.label, null)).slice(0, 4);
-  expect(await names(0.1)).toEqual(['C', 'F7', 'G', 'Am']); expect(await names(0.4)).toEqual(['C', 'F7/A', 'G', 'Am']);
+  const g = groove(Array(24).fill({ beats: 4 }), 120); expect(await four(g, g.audio, 0.1, true)).toEqual(['C', 'F7', 'G', 'Am']); expect(await four(g, overA(g), 0.4, true)).toEqual(['C', 'F7/A', 'G', 'Am']);
 });
 test('the song is there after the first look, and the second, at half speed, adds a chord of one beat', async () => {
   const g = groove(Array(24).fill({ beats: 4 }), 120), frames = Math.floor(g.audio.length / 512), first = new Knows(g.downbeats, g.audio.length / SR, () => false);

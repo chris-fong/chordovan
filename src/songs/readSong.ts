@@ -12,10 +12,11 @@ import { blend, findTwins, type Twin } from '../analysis/repeats.ts';
 import { type BeatInBar, RhythmTracker } from '../analysis/rhythm.ts';
 import { settleBass } from '../analysis/settleBass.ts';
 import { type Look, trustSlow } from '../analysis/slowLook.ts';
+import { BassMeter } from '../analysis/bassMeter.ts';
 import { renameByBass } from '../analysis/slash.ts';
-import { thirdInBass } from '../analysis/thirdBass.ts';
+import { type HeardBass, stepsDown, thirdInBass } from '../analysis/thirdBass.ts';
 import { TuningEstimator } from '../analysis/tuning.ts';
-import type { ChordLabel } from '../analysis/types.ts';
+import type { ChordLabel, Quality } from '../analysis/types.ts';
 import { type ChordModel, HEADS, type ModelFrames } from '../model/models.ts';
 import { listenSlowly } from './listenSlowly.ts';
 import { type Piece, readingsOf } from './songMap.ts';
@@ -48,7 +49,7 @@ export async function readSong(model: ChordModel, x: Float32Array, on: (share: n
     if (at % (20 * CQT_SR) === 0) { on((FIRST_PART * at) / x.length); await rest(); }
   }
   rhythm.update(true);
-  const cents = tuning.cents ?? 0, cqt = new StreamingCqt(cents, WINDOW_S + 1), chroma = new ChromaStream(CQT_SR, cents), printer = new Printer(CQT_SR, chroma.fftSize), prints: number[] = [], sounds: Sound[] = [];
+  const cents = tuning.cents ?? 0, meter = new BassMeter(x, cents), cqt = new StreamingCqt(cents, WINDOW_S + 1), chroma = new ChromaStream(CQT_SR, cents), printer = new Printer(CQT_SR, chroma.fftSize), prints: number[] = [], sounds: Sound[] = [];
 
   // what the model hears, look after look; a little silence at the end lets the last chord settle
   let heard = { frames, ...Object.fromEntries(Object.entries(HEADS).map(([h, w]) => [h, new Float32Array(frames * w)])) } as unknown as ModelFrames, heads = Object.keys(HEADS) as (keyof typeof HEADS)[];
@@ -94,7 +95,9 @@ export async function readSong(model: ChordModel, x: Float32Array, on: (share: n
   /** The song as it is shown, from the path through its chords. */
   function written(path: Int32Array): Piece {
     const plain = triads(path);
-    const settled = settleBass(plain, Infinity).filter((c) => c.startSec < length), named = settled.map((c, i) => ({ ...c, label: c.label && full(c.label, c.startSec, settled[i + 1]?.startSec ?? length, { heard, sounds, spans, twins }) }));
+    const under: HeardBass = { bass: heard.bass, spans, twins, louder: (a, b, from, to) => meter.louder(a, b, secondsOf(from), secondsOf(to)) };
+    const settled = settleBass(plain, Infinity).filter((c) => c.startSec < length), named = settled.map((c, i) => ({ ...c, label: c.label && full(c.label, c.startSec, settled[i + 1]?.startSec ?? length, { heard, sounds, spans, twins, under }) }))
+      .flatMap((c, i) => { const step = c.label && c.label.bass === c.label.root && isMajor(c.label.quality) ? stepsDown(c.label.root, frameOf(c.startSec), frameOf(settled[i + 1]?.startSec ?? length), under) : null; return step === null ? [c] : [c, { ...c, startSec: secondsOf(step), label: { root: c.label!.root, quality: 'maj' as const, bass: (c.label!.root + 10) % 12 } }]; });
     const chords = quantize(named, bars).filter((c, i, l) => JSON.stringify(c.label) !== JSON.stringify(l[i - 1]?.label ?? 0)).map(({ startSec, label }) => ({ startSec, label }));
 
     const keys = new KeyTracker(length + 10);
@@ -148,8 +151,11 @@ function usual(bars: BeatInBar[]): number {
   return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 4;
 }
 
+/** The chords whose bass often is another of their notes: E, E7, and E with a ninth. */
+const isMajor = (q: Quality): boolean => q === 'maj' || q === 'add9' || q === '7';
+
 /** Names a chord in full from all that was heard of it, in this round and in its twins. */
-function full(label: ChordLabel, from: number, to: number, { heard, sounds, spans, twins }: { heard: ModelFrames; sounds: Sound[]; spans: [number, number][]; twins: Twin[][] }): ChordLabel {
+function full(label: ChordLabel, from: number, to: number, { heard, sounds, spans, twins, under }: { heard: ModelFrames; sounds: Sound[]; spans: [number, number][]; twins: Twin[][]; under: HeardBass }): ChordLabel {
   const h: Heard = nothing(), a = frameOf(from), z = Math.min(heard.frames, Math.max(a + 1, frameOf(to)));
   const add = (p: number, q: number, weight: number): void => {
     for (let f = p; f < q; f++) hear(h, heard, f, weight);
@@ -159,7 +165,7 @@ function full(label: ChordLabel, from: number, to: number, { heard, sounds, span
   };
   add(a, z, 1);
   spans.forEach(([b, y], i) => { const p = Math.max(a, b), q = Math.min(z, y); if (q - p > (y - b) / 2) for (const t of twins[i]) add(...spans[t.beat], t.weight); });
-  const quality = extend(triadOf(label.quality), label.root, h), may = quality === 'maj' || quality === 'add9' || quality === '7';
-  const bass = may && label.bass === label.root && thirdInBass(label.root, a, z, { bass: heard.bass, spans, twins }) ? (label.root + 4) % 12 : label.bass;
+  const quality = extend(triadOf(label.quality), label.root, h);
+  const bass = isMajor(quality) && label.bass === label.root && thirdInBass(label.root, a, z, under) ? (label.root + 4) % 12 : label.bass;
   return renameByBass({ ...label, quality, bass });
 }

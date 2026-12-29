@@ -1,27 +1,54 @@
 import type { Twin } from './repeats.ts';
 
 /**
- * How far the third may stay behind the root, as the log of their ratio. On "Kau 1, 2, 3..." chords with the third in the
- * bass lie above -0.94 and all others below -1.60; every limit between gives the same result: 54 -> 75% of slash chords
- * found, false ones still 1%.
+ * What the model hears of the third against the root, as the log of their ratio, and how many dB louder the third is in the
+ * sound itself, put together. Weights and limit are from four songs with sheets. A rule fitted without "Pilihanku" found all
+ * 18 of its beats with the third in the bass and invented none; the model alone found 10 and invented 4.
  */
-const BEHIND = -1.25;
+const PER_DB = 0.2, LIMIT = -0.72;
 /** From this many beats on, the last beat does not count: there the bass is often on its way to the next chord. */
 const WALKS_FROM = 2;
+/** How many beats a bass note has to stay to be written on its own. */
+const STAYS = 2;
 
-export interface HeardBass { /** 13 a frame: none, then C to B. */ bass: Float32Array; /** The beats as frames. */ spans: [from: number, to: number][]; twins: Twin[][] }
+export interface HeardBass { /** 13 a frame: none, then C to B. */ bass: Float32Array; /** The beats as frames. */ spans: [from: number, to: number][]; twins: Twin[][]; /** By how many dB one pitch class is louder in the bass than another, between two frames. */ louder(a: number, b: number, from: number, to: number): number }
 
 /**
  * Whether a major chord stands on its third, as E/G sharp does. The model prefers the root as bass, most of all under a loud
  * kick drum, but over a chord that really stands on its root it hears next to nothing of the third. So the third need not
- * win: being clearly heard is enough. Every beat of the chord, and of its other rounds in the song, has the same say.
+ * win: being clearly heard is enough. A model's hint is weak and a bass player walks, so neither the hint nor what is measured
+ * decides alone. Every beat of the chord, and of its other rounds in the song, has the same say.
  */
-export function thirdInBass(root: number, from: number, to: number, { bass, spans, twins }: HeardBass): boolean {
-  const beats = spans.flatMap(([a, z], i) => (Math.min(to, z) - Math.max(from, a) > (z - a) / 2 ? [i] : []));
+export function thirdInBass(root: number, from: number, to: number, heard: HeardBass): boolean {
+  const beats = beatsOf(from, to, heard);
   if (beats.length >= WALKS_FROM) beats.pop();
-  let onThird = 1e-3, onRoot = 1e-3;
-  const add = ([a, z]: [number, number], weight: number): void => { for (let f = a; f < z; f++) { onThird += (weight * bass[f * 13 + 1 + ((root + 4) % 12)]) / (z - a); onRoot += (weight * bass[f * 13 + 1 + root]) / (z - a); } };
-  if (!beats.length) add([from, to], 1);
-  for (const i of beats) { add(spans[i], 1); for (const t of twins[i]) add(spans[t.beat], t.weight); }
-  return Math.log(onThird / onRoot) > BEHIND;
+  const parts: [span: [number, number], weight: number][] = beats.flatMap((i): [[number, number], number][] => [[heard.spans[i], 1], ...heard.twins[i].map((t): [[number, number], number] => [heard.spans[t.beat], t.weight])]);
+  return leans((root + 4) % 12, root, parts.length ? parts : [[[from, to], 1]], heard) > 0;
+}
+
+/**
+ * Where the bass steps down from the root of a long major chord to its minor seventh and stays there until the chord ends,
+ * as in E, E/D, C sharp minor: the first frame of that part, or null. Both parts last at least two beats. The measured
+ * level is taken over the whole part, which is steadier than beat by beat.
+ */
+export function stepsDown(root: number, from: number, to: number, heard: HeardBass): number | null {
+  const beats = beatsOf(from, to, heard), seventh = (root + 10) % 12, at = (i: number): number => heard.spans[beats[i]][0];
+  let best = 0, found: number | null = null;
+  for (let k = STAYS; k <= beats.length - STAYS; k++) {
+    const above = -leans(seventh, root, [[[from, at(k)], 1]], heard), below = leans(seventh, root, [[[at(k), to], 1]], heard), sum = above * Math.min(k, 4) + below * Math.min(beats.length - k, 4);
+    if (above > 0 && below > 0 && sum > best) { best = sum; found = at(k); }
+  }
+  return found;
+}
+
+const beatsOf = (from: number, to: number, { spans }: HeardBass): number[] => spans.flatMap(([a, z], i) => (Math.min(to, z) - Math.max(from, a) > (z - a) / 2 ? [i] : []));
+
+/** Above 0 where a note, and not the root, is the bass of these stretches. */
+function leans(note: number, root: number, parts: [span: [number, number], weight: number][], { bass, louder }: HeardBass): number {
+  let onNote = 1e-3, onRoot = 1e-3, db = 0, all = 0;
+  for (const [[a, z], weight] of parts) {
+    for (let f = a; f < z; f++) { onNote += (weight * bass[f * 13 + 1 + note]) / (z - a); onRoot += (weight * bass[f * 13 + 1 + root]) / (z - a); }
+    db += weight * louder(note, root, a, z); all += weight;
+  }
+  return Math.log(onNote / onRoot) + (PER_DB * db) / all - LIMIT;
 }

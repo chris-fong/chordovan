@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Twin } from '../../src/analysis/repeats.ts';
-import { thirdInBass } from '../../src/analysis/thirdBass.ts';
+import { type HeardBass, stepsDown, thirdInBass } from '../../src/analysis/thirdBass.ts';
 
 const E = 4, G_SHARP = 8, FRAMES = 16;
-/** Beats of 16 frames; for each, how much the model gives E and G sharp as the bass. */
-function song(beats: [e: number, gSharp: number][]): { bass: Float32Array; spans: [number, number][]; twins: Twin[][] } {
+/** Beats of 16 frames; for each, how much the model gives E and G sharp as the bass, and how many dB louder than E it is measured. */
+function song(beats: [e: number, gSharp: number, db?: number][], other = G_SHARP): HeardBass & { twins: Twin[][] } {
   const bass = new Float32Array(beats.length * FRAMES * 13).fill(0.01);
-  beats.forEach(([e, g], b) => { for (let f = b * FRAMES; f < (b + 1) * FRAMES; f++) { bass[f * 13 + 1 + E] = e; bass[f * 13 + 1 + G_SHARP] = g; } });
-  return { bass, spans: beats.map((_, b) => [b * FRAMES, (b + 1) * FRAMES]), twins: beats.map(() => []) };
+  beats.forEach(([e, g], b) => { for (let f = b * FRAMES; f < (b + 1) * FRAMES; f++) { bass[f * 13 + 1 + E] = e; bass[f * 13 + 1 + other] = g; } });
+  return { bass, spans: beats.map((_, b) => [b * FRAMES, (b + 1) * FRAMES]), twins: beats.map(() => []), louder: (_a, _b, from, to) => { const own = beats.slice(Math.round(from / FRAMES), Math.max(1, Math.round(to / FRAMES))).map((b) => b[2] ?? 0); return own.reduce((s, v) => s + v, 0) / own.length; } };
 }
 
 describe('thirdInBass', () => {
@@ -22,4 +22,16 @@ describe('thirdInBass', () => {
     for (let b = 0; b < 4; b++) s.twins[b].push({ beat: b + 4, weight: 0.8 });
     expect(thirdInBass(E, 0, 64, s)).toBe(true);
   });
+  it('takes a weak hint when the sound itself is clear, and not without', () => {
+    expect(thirdInBass(E, 0, 16, song([[0.7, 0.1]]))).toBe(false); expect(thirdInBass(E, 0, 16, song([[0.7, 0.1, 15]]))).toBe(true);
+    expect(thirdInBass(E, 0, 16, song([[0.9, 0.001, 8]]))).toBe(false);          // a loud note the model hears nothing of is somebody else's
+  });
+});
+
+describe('stepsDown', () => {
+  const D = 2, down = (beats: [number, number, number?][]): number | null => stepsDown(E, 0, beats.length * FRAMES, song(beats, D));
+  it('finds where E goes over its seventh', () => { expect(down([[0.9, 0.01, -15], [0.9, 0.02, -15], [0.6, 0.15, 10], [0.6, 0.15, 10]])).toBe(2 * FRAMES); });
+  it('needs the sound to say so', () => { expect(down([[0.9, 0.01, -15], [0.9, 0.02, -15], [0.6, 0.15, 0], [0.6, 0.15, 0]])).toBeNull(); });
+  it('leaves a single passing beat alone', () => { expect(down([[0.9, 0.01, -15], [0.9, 0.01, -15], [0.9, 0.01, -15], [0.3, 0.6, 12]])).toBeNull(); });
+  it('leaves a chord alone that is too short to hold two', () => { expect(down([[0.9, 0.01, -15], [0.3, 0.6, 12], [0.3, 0.6, 12]])).toBeNull(); });
 });
